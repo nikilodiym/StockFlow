@@ -62,10 +62,11 @@ class TestDocumentApi:
         response = client_for(manager).post("/api/documents/", draft(warehouse, product, status="posted"), format="json")
         assert response.data["status"] == "posted" and stock_of(product, warehouse) == 2
 
-    def test_status_posted_from_worker_stays_draft(self, client_for, worker, warehouse, make_product, stock_of):
+    def test_status_posted_from_worker_is_rejected_atomically(self, client_for, worker, warehouse, make_product, stock_of):
         product = make_product()
         response = client_for(worker).post("/api/documents/", draft(warehouse, product, status="posted"), format="json")
-        assert response.data["status"] == "draft" and stock_of(product, warehouse) == 0
+        assert response.status_code == 403 and stock_of(product, warehouse) == 0
+        assert not Document.objects.exists()
 
     def test_posted_document_cannot_be_edited(self, client_for, manager, warehouse, make_document, make_product):
         doc = post_document(make_document("receipt", warehouse, manager, [(make_product(), 1)]), manager)

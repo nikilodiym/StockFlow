@@ -15,6 +15,8 @@ const emptyData = {
   conflicts: [],
   devices: [],
   stocks: [],
+  dashboard: null,
+  health: null,
 };
 export default function useAdmin() {
   const params = new URLSearchParams(location.search),
@@ -73,6 +75,7 @@ export default function useAdmin() {
     [userTab, setUserTab] = useState("accounts");
   const admin = roleOf(user) === "admin";
   const loadSequence = useRef(0);
+  const loadingData = useRef(false);
   const say = useCallback(setToast, []);
   useEffect(() => {
     if (!toast) return;
@@ -128,11 +131,13 @@ export default function useAdmin() {
       setError("");
     }
   }
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     if (preview || !user) return;
+    background = background === true;
+    if (background && loadingData.current) return;
+    loadingData.current = true;
     const sequence = ++loadSequence.current;
-    setLoading(true);
-    setLoadError("");
+    if (!background) setLoading(true);
     const resources = [
       [
         "products",
@@ -146,7 +151,9 @@ export default function useAdmin() {
       ["notifications", "/notifications/"],
       ["conflicts", "/sync/conflicts/"],
       ["batches", "/sync/batches/"],
-      ["stocks", "/stocks/"],
+      ["stocks", "/stock/"],
+      ["dashboard", "/dashboard/" + (warehouse ? "?warehouse=" + warehouse : "")],
+      ["health", "/health/"],
       ...(admin
         ? [
             ["users", "/users/"],
@@ -155,7 +162,11 @@ export default function useAdmin() {
         : []),
     ];
     const results = await Promise.allSettled(
-      resources.map(async ([key, url]) => [key, await getAll(url)]),
+      resources.map(async ([key, url]) => {
+        const started = performance.now();
+        const value = await (["dashboard", "health"].includes(key) ? request(url) : getAll(url));
+        return [key, key === "health" ? { ...value, latency: Math.round(performance.now() - started) } : value];
+      }),
     );
     if (sequence !== loadSequence.current) return;
     const failures = results.flatMap((r, i) =>
@@ -168,13 +179,15 @@ export default function useAdmin() {
       results.forEach((r) => {
         if (r.status === "fulfilled") next[r.value[0]] = r.value[1];
       });
+      if (results[resources.findIndex(([key]) => key === "health")]?.status === "rejected") next.health = null;
       next.documents = next.documents.map((doc) => ({
         ...doc,
+        server_status: doc.server_status ?? doc.status,
         status: next.conflicts.some(
           (c) => String(c.entity_id) === String(doc.id) && c.status === "open",
         )
           ? "conflict"
-          : doc.status,
+          : doc.server_status ?? doc.status,
       }));
       next.events = (next.batches || []).map((b) => ({
         id: b.id,
@@ -199,9 +212,9 @@ export default function useAdmin() {
     ) {
       clearSession();
       setUser(null);
-    } else if (failures.length)
-      setLoadError("Частину даних не завантажено. " + failures.join("; "));
-    setLoading(false);
+    } else setLoadError(failures.length ? "Частину даних не завантажено. " + failures.join("; ") : "");
+    loadingData.current = false;
+    if (!background) setLoading(false);
   }, [preview, user, admin, warehouse]);
   useEffect(() => {
     load();
@@ -209,6 +222,20 @@ export default function useAdmin() {
       loadSequence.current++;
     };
   }, [load]);
+  useEffect(() => {
+    if (preview || !user) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible" && !modal) void load(true);
+    };
+    const timer = setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [load, preview, user, modal]);
   const mutate = async (collection, item, payload, method = "POST") => {
     if (preview) {
       const saved = {

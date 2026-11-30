@@ -19,7 +19,6 @@ import {
   Select,
   Tile,
   Table,
-  Badge,
   Empty,
   fmt,
   roleOf,
@@ -28,6 +27,8 @@ import {
 import { roles, types, statuses } from "./data";
 import { request, clearSession, exportCSV } from "./api";
 import { Events } from "./Dashboard";
+import DocumentStatusBadge from "./DocumentStatusBadge";
+import { documentStatus } from "./documentStatus";
 
 export default function AdminModal({ a }) {
   const {
@@ -95,7 +96,7 @@ export default function AdminModal({ a }) {
     };
   }, [modal?.kind, modal?.item?.id]);
   if (!modal) return null;
-  const item = modal.item,
+  const item = modal.kind === "document" ? data.documents.find(d => d.id === modal.item?.id) || modal.item : modal.item,
     kind = modal.kind,
     conflict = kind === "document" && item?.status === "conflict";
   const conflictRecord = conflict
@@ -995,19 +996,7 @@ export default function AdminModal({ a }) {
                 </div>
               </div>
               <div className="document-status">
-                <Badge
-                  tone={
-                    conflict
-                      ? "red"
-                      : item.status === "draft"
-                        ? "gray"
-                        : item.status === "posted"
-                          ? "yellow"
-                          : "green"
-                  }
-                >
-                  {statuses[item.status]}
-                </Badge>
+                <DocumentStatusBadge document={item} />
                 <small>
                   {data.warehouses.find((w) => w.id === item.warehouse)?.name}
                 </small>
@@ -1131,9 +1120,25 @@ export default function AdminModal({ a }) {
                 ))}
               </Table>
               <div className="note">
-                Автор: {item.created_by_name} · Статус: {statuses[item.status]}
+                Автор: {item.created_by_name} · Статус: {statuses[documentStatus(item)]}
               </div>
               <div className="drawer-footer">
+                {!conflict && item.status === "draft" && (a.admin || user.memberships?.some(m => String(m.warehouse) === String(item.warehouse) && m.role === "manager")) && (
+                  <Button tone="primary" disabled={loading} onClick={async () => {
+                    setError("");
+                    setLoading(true);
+                    try {
+                      if (preview) setData(d => ({ ...d, documents: d.documents.map(doc => doc.id === item.id ? { ...doc, status: "posted" } : doc) }));
+                      else {
+                        const saved = await request(`/documents/${item.id}/post/`, { method: "POST" });
+                        setData(d => ({ ...d, documents: d.documents.map(doc => doc.id === item.id ? saved : doc) }));
+                        await load(true);
+                      }
+                      say("Документ проведено");
+                    } catch (err) { setError(err.message); }
+                    finally { setLoading(false); }
+                  }}>Провести документ</Button>
+                )}
                 <Button icon={Printer} onClick={() => window.print()}>
                   Друк
                 </Button>

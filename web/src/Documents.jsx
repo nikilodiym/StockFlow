@@ -13,12 +13,14 @@ import {
   Button,
   Table,
   Tile,
-  Badge,
   Pagination,
   fmt,
   dateParts,
 } from "./ui";
 import { exportCSV } from "./api";
+import { inWarehouse } from "./analytics";
+import { documentStatus } from "./documentStatus";
+import DocumentStatusBadge from "./DocumentStatusBadge";
 export default function Documents({ a }) {
   const {
     data,
@@ -38,32 +40,36 @@ export default function Documents({ a }) {
     () => setPagination(1),
     [type, status, period, reverse, setPagination],
   );
-  let visible = data.documents.filter(
+  const warehouseDocuments = data.documents.filter(d => inWarehouse(d, warehouse));
+  let visible = warehouseDocuments.filter(
     (d) =>
       `${d.number} ${d.created_by_name} ${(d.lines || []).map((l) => l.product_name).join(" ")}`
         .toLowerCase()
         .includes(query.toLowerCase()) &&
       (type === "all" || d.type === type) &&
-      (status === "all" || d.status === status) &&
-      (!warehouse || String(d.warehouse) === warehouse) &&
+      (status === "all" || documentStatus(d) === status) &&
+      inWarehouse(d, warehouse) &&
       (period === "all" ||
         (preview
           ? period === "week" || d.date === "22.10"
-          : d.created_at &&
-            new Date(d.created_at).getTime() >
-              Date.now() - (period === "today" ? 86400000 : 604800000))),
+          : d.created_at && (period === "today"
+            ? new Date(d.created_at).toLocaleDateString("en-CA", { timeZone: "Europe/Kyiv" }) === new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Kyiv" })
+            : new Date(d.created_at).getTime() > Date.now() - 604800000))),
   );
   if (reverse) visible = [...visible].reverse();
+  useEffect(() => {
+    setPagination(page => Math.min(page, Math.max(1, Math.ceil(visible.length / 10))));
+  }, [visible.length, setPagination]);
   const rows = visible.slice((pagination - 1) * 10, pagination * 10);
   return (
     <>
       <div className="toolbar">
         <Tabs
           items={[
-            ["all", `Усі ${data.documents.length}`],
+            ["all", `Усі ${warehouseDocuments.length}`],
             ...Object.entries(types).map(([id, label]) => [
               id,
-              `${label} ${data.documents.filter((d) => d.type === id).length}`,
+              `${label} ${warehouseDocuments.filter((d) => d.type === id).length}`,
             ]),
           ]}
           value={type}
@@ -81,7 +87,7 @@ export default function Documents({ a }) {
                 data.warehouses.find((w) => w.id === d.warehouse)?.name,
                 d.created_by_name,
                 d.total_quantity,
-                statuses[d.status],
+                statuses[documentStatus(d)],
               ]),
             )
           }
@@ -118,6 +124,7 @@ export default function Documents({ a }) {
             ["posted", "Проведено"],
             ["synced", "Синхронізовано"],
             ["conflict", "Конфлікт"],
+            ["cancelled", "Скасовано"],
           ].map(([id, label]) => (
             <button
               className={status === id ? "selected" : ""}
@@ -186,8 +193,8 @@ export default function Documents({ a }) {
                   {d.type === "transfer" &&
                     (preview
                       ? " → Склад №2"
-                      : d.destination_warehouse &&
-                        ` → ${data.warehouses.find((w) => w.id === d.destination_warehouse)?.name}`)}
+                      : (d.destination_warehouse || d.destination) &&
+                        ` → ${d.destination_name || data.warehouses.find((w) => w.id === (d.destination_warehouse || d.destination))?.name || "—"}`)}
                 </td>
                 <td>
                   {d.created_by_name}
@@ -196,19 +203,7 @@ export default function Documents({ a }) {
                 <td>{d.positions || d.lines?.length || 0}</td>
                 <td>{fmt(d.total_quantity)}</td>
                 <td>
-                  <Badge
-                    tone={
-                      d.status === "conflict"
-                        ? "red"
-                        : d.status === "draft"
-                          ? "gray"
-                          : d.status === "posted"
-                            ? "yellow"
-                            : "green"
-                    }
-                  >
-                    {statuses[d.status] || d.status}
-                  </Badge>
+                  <DocumentStatusBadge document={d} />
                 </td>
               </tr>
             );
@@ -221,8 +216,8 @@ export default function Documents({ a }) {
         />
       </section>
       <small className="footnote">
-        Чернетки та проведені документи показано за останнім звітом пристрою. На
-        сервер вони потрапляють після синхронізації.
+        Статус проведення підтверджує сервер. Дані автоматично оновлюються кожні 15 секунд;
+        офлайн-зміни з’являються після синхронізації пристрою.
       </small>
     </>
   );

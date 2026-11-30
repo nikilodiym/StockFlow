@@ -160,6 +160,13 @@ export default function AdminApp() {
             ),
           )}
         </nav>
+        <div className={`server-card ${preview || data.health?.status === "ok" ? "" : "offline"}`}>
+          <div>{preview || data.health?.status === "ok" ? <CircleCheck size={22} /> : <WifiOff size={22} />}
+            <span>{preview || data.health?.status === "ok" ? "Сервер онлайн" : "Сервер недоступний"}</span>
+          </div>
+          <small>{preview ? "192.168.1.100:8080 · 24 мс" : `${new URL(import.meta.env.VITE_API_URL || "/api", location.origin).host}${data.health ? ` · ${data.health.latency} мс` : ""}`}</small>
+          <small>{preview ? "HTTPS · сесія JWT активна" : `Сесія JWT ${user ? "активна" : "завершена"}`}</small>
+        </div>
       </aside>
       {nav && (
         <button

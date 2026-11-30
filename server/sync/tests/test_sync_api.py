@@ -203,7 +203,7 @@ class TestLegacySync:
         doc_id = uuid.uuid4()
         response = client_for(worker).post("/api/sync/", self.payload(warehouse, make_product(), doc_id), format="json")
         assert response.status_code == 200, response.data
-        assert response.data["results"][0] == {"client_id": str(doc_id), "status": "accepted", "entity_id": str(doc_id), "version": 1}
+        assert response.data["results"][0] == {"client_id": str(doc_id), "status": "accepted", "entity_id": str(doc_id), "version": 1, "document_status": "draft"}
         assert Document.objects.get(pk=doc_id).client_created_at is not None
 
     def test_resend_does_not_double_stock(self, client_for, manager, warehouse, make_product, stock_of):

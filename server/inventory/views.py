@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import F, Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import viewsets
@@ -122,7 +123,9 @@ class DocumentViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Редагувати можна лише власні чернетки")
 
     def _post_if_requested(self, doc):
-        if self.request.data.get("status") == Document.POSTED and can_post(self.request.user, doc):
+        if self.request.data.get("status") == Document.POSTED:
+            if not can_post(self.request.user, doc):
+                raise PermissionDenied("Проводити документи може лише менеджер складу")
             try:
                 return post_document(doc, self.request.user)
             except DocumentError as exc:
@@ -130,6 +133,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         return doc
 
     # --- CRUD --------------------------------------------------------------
+    @transaction.atomic
     def perform_create(self, serializer):
         warehouse = serializer.validated_data["warehouse"]
         if not is_member(self.request.user, warehouse.pk):
@@ -137,6 +141,7 @@ class DocumentViewSet(viewsets.ModelViewSet):
         doc = serializer.save(created_by=self.request.user)
         serializer.instance = self._post_if_requested(doc)
 
+    @transaction.atomic
     def perform_update(self, serializer):
         self._check_can_edit(serializer.instance)
         warehouse = serializer.validated_data.get("warehouse")
@@ -182,5 +187,15 @@ class DocumentViewSet(viewsets.ModelViewSet):
 class DashboardView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request):
-        return Response(reports.dashboard(request.user, warehouse_ids(request.user)))
+        ids = warehouse_ids(request.user)
+        selected = request.query_params.get("warehouse")
+        if selected:
+            try:
+                selected = int(selected)
+            except ValueError:
+                raise ValidationError({"warehouse": "Некоректний склад"})
+            if not is_member(request.user, selected):
+                raise PermissionDenied("Немає доступу до складу")
+            ids = [selected]
+        return Response(reports.dashboard(request.user, ids))
 
