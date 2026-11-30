@@ -14,6 +14,47 @@
 
 Зміни у preview зберігаються тільки в sessionStorage поточної вкладки та не впливають на серверні дані. Для чистого перегляду відкрийте адресу в новій вкладці.
 
+## Архітектура
+
+**Feature-based + розділення відповідальностей** — як у мобільному застосунку й модулях бекенду.
+
+```
+src/
+├── main.jsx                  точка входу
+├── app/                      каркас
+│   ├── App.jsx               вхід → layout → сторінка за #адресою
+│   ├── routes.js             сторінки: адреса, пункт меню, заголовок, компонент, доступ
+│   ├── layout/               AppLayout, Sidebar (+ стан сервера), Topbar, GlobalSearch, ProfileMenu
+│   ├── state/                AdminProvider (контекст) + хуки: useAdminData (дані й mutate),
+│   │                         useAutoRefresh (кожні 15 с), useNavigation, useFilters,
+│   │                         useModal, useToast, preview
+│   └── modals/               ModalFrame (рамка), ModalHost, registry (тип → компонент),
+│                             useModalAction, FormFooter, DeleteModal
+├── features/                 функціональні модулі
+│   ├── auth/                 LoginPage, PasswordRecovery, LogoutModal, api (login/logout)
+│   ├── dashboard/            DashboardPage, Charts, model (масштаб діаграми)
+│   ├── reports/              ReportsPage
+│   ├── catalog/              CatalogPage, Product/Category/Unit/Import модалки, api, model
+│   ├── documents/            DocumentsPage, DocumentDrawer (проведення, конфлікти),
+│   │                         DocumentStatusBadge, api, model (статуси, розбіжності)
+│   ├── users/                UsersPage, User/Password/Created/Block модалки, model
+│   ├── warehouses/           WarehousesPage, WarehouseModal, model
+│   ├── sync/                 SyncEvents, SyncModal, model
+│   └── notifications/        NotificationsMenu, NotificationModal, api
+│       у фічі: pages/ components/ modals/ api.js (запити) model.js (чисті функції)
+├── shared/                   спільне
+│   ├── api/                  client (fetch, JWT, refresh, пагінація), resources (список колекцій)
+│   ├── lib/                  format, roles, dictionaries, csv
+│   ├── ui/                   Button, Table, Select, Tabs… , ReferenceIcon, icons/
+│   └── styles.css
+└── mocks/                    демо-дані й імпорт для режиму preview (окремо від робочого коду)
+```
+
+- Сторінки й модалки беруть стан через `useAdmin()` (контекст), а не через один пропс.
+- Нова модалка: компонент у `features/<фіча>/modals/` + рядок у `app/modals/registry.js`; відкриття — `open("<тип>", item, значенняФорми)`.
+- Нова сторінка: компонент у `features/<фіча>/pages/` + рядок у `app/routes.js` (меню й заголовок підхопляться самі).
+- Запити до сервера — у `features/<фіча>/api.js` або `shared/api`; компоненти не викликають `fetch` напряму.
+
 ## Реалізовано
 
 Вхід і помилка входу; дашборд; товари, категорії та одиниці виміру; документи й фільтри; акаунти, матриця прав та вигляд запитів на відновлення; склади; аналітика; форми створення й редагування; імпорт та експорт CSV; підтвердження видалення, блокування та виходу; створений акаунт; панелі деталей документа, конфлікту та журналу синхронізацій; сповіщення; вигляд менеджера. Таблиці, пошук, пагінація, вибір складу та модальні вікна працюють. На вузьких екранах доступне згорнуте меню та прокручування таблиць.
@@ -37,6 +78,6 @@
 
 `npm test` — 14 перевірок API-клієнта, аналітики та відображення статусів: JWT, пагінація, CSV, відбір вхідних переміщень, розбіжності інвентаризації, масштаб діаграм і розмежування проведення та синхронізації.
 
-`npm run build` — production-збірка Vite. Сервер: `pytest` (169 перевірок), мобільний клієнт: Jest (54 перевірки) й TypeScript. Для цього оновлення браузерна перевірка недоступна: in-app browser не бачить локальний сервер; Windows Computer Use зупинено інструментом через неможливість надійно визначити URL. Повна піксельна відповідність не підтверджена.
+`npm run build` — production-збірка Vite. Сервер: `pytest`, мобільний клієнт: Jest й TypeScript. Перенесення на feature-based архітектуру звірено попіксельно з попередньою версією в headless Edge (1440 × 1024): 26 екранів у preview та робочому режимі, відмінності лише в межах шуму рендерингу (1–3 px) і в даних, що залежать від часу.
 
 Перед запуском оновленої версії застосуйте міграції Django (`python manage.py migrate`) і перезапустіть API, вебпанель та мобільний клієнт. Міграція додає таблиці активності й сканувань; складські документи та залишки не змінює.

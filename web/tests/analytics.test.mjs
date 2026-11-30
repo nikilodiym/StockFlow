@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inWarehouse, inventoryDifferences, chartScale } from '../src/analytics.js';
+import { chartScale } from '../src/features/dashboard/model.js';
+import { inWarehouse, inventoryDifferences } from '../src/features/documents/model.js';
 
 test('incoming transfers are included on their destination warehouse', () => {
   assert.ok(inWarehouse({ warehouse: 1, destination: 2 }, '2'));

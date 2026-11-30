@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { documentStatus } from '../src/documentStatus.js';
+import { documentStatus } from '../src/features/documents/model.js';
 
 test('a posted document received from a device has one synchronized display status', () => {
   const document = { status: 'posted', device: 'phone-1' };

@@ -1,6 +1,9 @@
 from decimal import Decimal
 
+from datetime import timedelta
+
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from catalog.models import Product, Unit
@@ -103,18 +106,19 @@ class DocumentSerializer(serializers.ModelSerializer):
     destination_name = serializers.CharField(source="destination_warehouse.name", read_only=True, default=None)
     created_by_name = serializers.CharField(source="created_by.get_full_name", read_only=True)
     total_quantity = serializers.SerializerMethodField()
+    in_transit = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Document
         fields = [
             "id", "number", "type", "status", "warehouse", "warehouse_name", "destination", "destination_name",
             "writeoff_reason", "inventory_mode", "counterparty", "external_ref", "note", "created_by",
-            "created_by_name", "device", "posted_by", "posted_at", "cancelled_by", "cancelled_at", "is_deleted",
-            "version", "client_created_at", "created_at", "updated_at", "total_quantity", "lines",
+            "created_by_name", "device", "posted_by", "posted_at", "cancelled_by", "cancelled_at", "received_by",
+            "received_at", "in_transit", "is_deleted", "version", "client_created_at", "created_at", "updated_at", "total_quantity", "lines",
         ]
         read_only_fields = [
             "number", "status", "created_by", "device", "posted_by", "posted_at", "cancelled_by", "cancelled_at",
-            "is_deleted", "version", "created_at", "updated_at",
+            "received_by", "received_at", "is_deleted", "version", "created_at", "updated_at",
         ]
 
     def get_total_quantity(self, doc) -> str:
@@ -174,3 +178,25 @@ class DocumentSerializer(serializers.ModelSerializer):
         if lines is not None:
             self._write_lines(doc, lines)
         return doc
+
+
+class ScanEventSerializer(serializers.Serializer):
+    """One successful camera scan; the id comes from the phone, so a resend is not counted twice."""
+
+    id = serializers.UUIDField()
+    warehouse = serializers.IntegerField(min_value=1)
+    scanned_at = serializers.DateTimeField()
+
+    def validate_scanned_at(self, value):
+        if value > timezone.now() + timedelta(minutes=5):
+            raise serializers.ValidationError("Час сканування не може бути в майбутньому")
+        return value
+
+
+class ActivityReportSerializer(serializers.Serializer):
+    """Foreground heartbeat of a phone: its warehouse, outbox size and scans since the last report."""
+
+    device_id = serializers.UUIDField()
+    warehouse = serializers.IntegerField(min_value=1)
+    pending_count = serializers.IntegerField(min_value=0)
+    events = ScanEventSerializer(many=True, max_length=500, default=list)

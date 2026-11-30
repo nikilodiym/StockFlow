@@ -2,12 +2,11 @@ from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.serializers import DeviceStateSerializer
 from core.permissions import warehouse_ids
-from inventory.services import DocumentError
 
 from . import services
 from .models import Notification, SyncBatch, SyncConflict
@@ -31,16 +30,21 @@ class SyncPullView(APIView):
     """Server → phone: everything changed since `cursor`, including new notifications."""
 
     @extend_schema(
-        parameters=[OpenApiParameter("cursor", str, description="ISO time from the previous pull"),
-                    OpenApiParameter("device_id", str)],
+        parameters=[
+            OpenApiParameter("cursor", str, description="ISO time from the previous pull"),
+            OpenApiParameter("device_id", str, description="UUID or a short key such as 'android'"),
+            OpenApiParameter("battery_level", int),
+        ],
         responses={200: dict},
     )
     def get(self, request):
         device_id = request.query_params.get("device_id")
-        device_id = services._as_uuid(device_id) if device_id else None
-        state = {k: request.query_params[k] for k in ("app_version", "platform") if k in request.query_params}
-        if "battery_level" in request.query_params:
-            state["battery_level"] = int(request.query_params["battery_level"])
+        device_id = services.device_uuid(request.user, device_id) if device_id else None
+        state = DeviceStateSerializer(data={
+            key: request.query_params[key] for key in ("app_version", "platform", "battery_level") if key in request.query_params
+        })
+        state.is_valid(raise_exception=True)
+        state = state.validated_data
         return Response(services.build_pull(request.user, request.query_params.get("cursor"), device_id, state))
 
 
@@ -89,14 +93,9 @@ class SyncConflictViewSet(viewsets.ReadOnlyModelViewSet):
     def resolve(self, request, pk=None):
         """'Keep local' (kept_local) applies the phone's version; 'Accept server' (kept_server) closes it."""
         conflict = self.get_object()
-        if not services.can_resolve(request.user, conflict):
-            raise PermissionDenied("Розв’язувати конфлікти може менеджер складу або автор")
         data = ResolveConflictSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        try:
-            conflict = services.resolve_conflict(conflict, request.user, data.validated_data["decision"])
-        except DocumentError as exc:
-            raise ValidationError({"detail": str(exc)})
+        conflict = services.resolve_conflict(conflict, request.user, data.validated_data["decision"])
         return Response(self.get_serializer(conflict).data)
 
 
