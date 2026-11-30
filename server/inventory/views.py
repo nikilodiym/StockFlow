@@ -4,6 +4,7 @@ return the response. Business rules live in services.py, queries in selectors.py
 """
 from datetime import date
 
+from django.db import transaction
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -15,7 +16,7 @@ from core.permissions import IsStaffOrReadOnly, warehouse_ids
 
 from . import selectors, services
 from .models import Document, Stock, StockMovement, Warehouse
-from .serializers import DocumentSerializer, StockMovementSerializer, StockSerializer, WarehouseSerializer
+from .serializers import ActivityReportSerializer, DocumentSerializer, StockMovementSerializer, StockSerializer, WarehouseSerializer
 
 
 def _int_param(request, name, default=None):
@@ -108,11 +109,13 @@ class DocumentViewSet(viewsets.ModelViewSet):
             warehouse_ids(self.request.user), include_deleted=self.request.query_params.get("include_deleted") == "1"
         )
 
+    @transaction.atomic
     def perform_create(self, serializer):
         services.ensure_member(self.request.user, serializer.validated_data["warehouse"].pk)
         doc = serializer.save(created_by=self.request.user)
         serializer.instance = services.post_if_requested(doc, self.request.user, self.request.data.get("status"))
 
+    @transaction.atomic
     def perform_update(self, serializer):
         services.ensure_can_edit(self.request.user, serializer.instance)
         if "warehouse" in serializer.validated_data:
@@ -160,12 +163,6 @@ class DocumentViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(docs, many=True).data)
 
 
-class DashboardView(APIView):
-    @extend_schema(responses={200: dict})
-    def get(self, request):
-        return Response(selectors.dashboard(request.user, warehouse_ids(request.user)))
-
-
 def _date_param(request, name):
     raw = request.query_params.get(name)
     try:
@@ -183,35 +180,31 @@ def _report_scope(request):
     return [warehouse]
 
 
-REPORT_PARAMS = [OpenApiParameter("warehouse", int), OpenApiParameter("mine", bool)]
-
-
-class ScansByHourView(APIView):
-    """Scanned lines per hour. ?date=YYYY-MM-DD, ?warehouse=<id>, ?mine=1 for the current user only."""
-
-    @extend_schema(parameters=[OpenApiParameter("date", str), *REPORT_PARAMS], responses={200: dict})
-    def get(self, request):
-        user = request.user if request.query_params.get("mine") == "1" else None
-        return Response(selectors.scans_by_hour(_report_scope(request), _date_param(request, "date"), user))
-
-
-class WorkerActivityView(APIView):
-    """Who worked today: scans, documents queued on phones, last activity, online. ?warehouse=<id>."""
+class DashboardView(APIView):
+    """Numbers and lists of the dashboard; ?warehouse=<id> narrows them to one warehouse."""
 
     @extend_schema(parameters=[OpenApiParameter("warehouse", int)], responses={200: dict})
     def get(self, request):
-        return Response(selectors.worker_activity(_report_scope(request)))
+        return Response(selectors.dashboard(request.user, _report_scope(request)))
 
 
-class ScansByDayView(APIView):
-    """Scanned lines per day. ?days=7 (1–90), ?end=YYYY-MM-DD, ?warehouse=<id>, ?mine=1."""
+class ActivityView(APIView):
+    """Phone → server heartbeat (every 30 s in the foreground): warehouse, outbox size, new camera scans."""
+
+    @extend_schema(request=ActivityReportSerializer, responses={200: dict})
+    def post(self, request):
+        report = ActivityReportSerializer(data=request.data)
+        report.is_valid(raise_exception=True)
+        return Response({"accepted": services.record_activity(request.user, report.validated_data)})
+
+
+class ScansByHourView(APIView):
+    """Camera scans per hour. ?date=YYYY-MM-DD, ?warehouse=<id>, ?mine=1 for the current user only."""
 
     @extend_schema(
-        parameters=[OpenApiParameter("days", int), OpenApiParameter("end", str), *REPORT_PARAMS], responses={200: dict}
+        parameters=[OpenApiParameter("date", str), OpenApiParameter("warehouse", int), OpenApiParameter("mine", bool)],
+        responses={200: dict},
     )
     def get(self, request):
-        days = _int_param(request, "days", 7)
-        if not 1 <= days <= 90:
-            raise ValidationError({"days": "Від 1 до 90"})
         user = request.user if request.query_params.get("mine") == "1" else None
-        return Response(selectors.scans_by_day(_report_scope(request), days, _date_param(request, "end"), user))
+        return Response(selectors.scans_by_hour(_report_scope(request), _date_param(request, "date"), user))

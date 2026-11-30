@@ -6,7 +6,11 @@ jest.mock('../src/app/providers/SettingsProvider', () => ({
 }));
 jest.mock('../src/features/products/hooks/useProducts', () => ({ useProducts: () => ({ products: [] }) }));
 jest.mock('../src/features/inventory/hooks/useInventory', () => ({
-    useInventory: () => ({ addItem: mockAddItem, quantity: '1' }),
+    useInventory: () => ({ addItem: mockAddItem, quantity: '1', savedDocs: [], scanDocumentId: null }),
+}));
+jest.mock('../src/app/providers/AuthProvider', () => ({ useAuth: () => ({ user: { id: 7 } }) }));
+jest.mock('../src/services/sync/ActivityService', () => ({
+    ActivityService: { record: jest.fn().mockResolvedValue(undefined) },
 }));
 jest.mock('../src/hooks/usePermissions', () => ({
     usePermissions: () => ({ requirePermission: jest.fn(), reportError: jest.fn() }),

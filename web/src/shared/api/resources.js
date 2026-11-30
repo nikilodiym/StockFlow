@@ -1,7 +1,10 @@
 /**
- * Server collections loaded by the admin panel (paths relative to the API base).
+ * Server data loaded by the admin panel (paths relative to the API base).
  * One place to change an endpoint instead of searching through components.
+ * Lists are read page by page; SINGLE_RESOURCES are one object each.
  */
+export const SINGLE_RESOURCES = ["dashboard", "health"];
+
 export function resourcesFor({ admin, warehouse }) {
   return [
     [
@@ -15,8 +18,9 @@ export function resourcesFor({ admin, warehouse }) {
     ["notifications", "/notifications/"],
     ["conflicts", "/sync/conflicts/"],
     ["batches", "/sync/batches/"],
-    // API path is /stock/ (the panel used to request /stocks/, which does not exist)
     ["stocks", "/stock/"],
+    ["dashboard", "/dashboard/" + (warehouse ? "?warehouse=" + warehouse : "")],
+    ["health", "/health/"],
     ...(admin
       ? [
           ["users", "/users/"],
@@ -40,4 +44,6 @@ export const emptyData = {
   conflicts: [],
   devices: [],
   stocks: [],
+  dashboard: null,
+  health: null,
 };

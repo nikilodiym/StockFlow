@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Brand, Field } from "../../../shared/ui";
 import { login } from "../api";
+import PasswordRecovery from "../components/PasswordRecovery";
 
-/** Login for managers and administrators. */
+/** Login for managers and administrators; "Забули пароль?" opens the recovery flow. */
 export default function LoginPage({ onLogin }) {
   const [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [error, setError] = useState(""),
-    [loading, setLoading] = useState(false);
+    [loading, setLoading] = useState(false),
+    [recover, setRecover] = useState(false);
   async function submit(e) {
     e.preventDefault();
     setError("");
@@ -24,6 +26,11 @@ export default function LoginPage({ onLogin }) {
       setLoading(false);
     }
   }
+  if (recover) return <PasswordRecovery initialEmail={email} onBack={(value) => {
+    setEmail(value);
+    setError("");
+    setRecover(false);
+  }} />;
   return (
     <div className="login-page">
       <form
@@ -53,6 +60,10 @@ export default function LoginPage({ onLogin }) {
             aria-invalid={!!error}
           />
         </Field>
+        <button type="button" className="text-button forgot-password" disabled={loading} onClick={() => {
+          setPassword("");
+          setRecover(true);
+        }}>Забули пароль?</button>
         {error && (
           <div className="form-error" role="alert">
             {error}

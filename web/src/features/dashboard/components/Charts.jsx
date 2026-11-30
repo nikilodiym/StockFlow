@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { fmt } from "../../../shared/lib/format";
 import { Empty, Segments, Table } from "../../../shared/ui";
+import { chartScale } from "../model";
 export function CategoryChart({ categories, warehouse, reports }) {
   const [view, setView] = useState("chart");
+  const maximum = Math.max(1, ...categories.map(c => Math.abs(Number(c.stock)) || 0));
   return (
     <section className="panel chart-panel">
       <div className="panel-heading">
@@ -20,14 +22,14 @@ export function CategoryChart({ categories, warehouse, reports }) {
         />
       </div>
       {view === "chart" ? (
-        <div className="category-chart">
+        <div className="category-chart" role="img" aria-label="Залишки за категоріями">
           {categories.map((c) => (
             <div className="category-bar" key={c.id}>
               <span>{c.name}</span>
               <div className="bar-track">
                 <i
                   style={{
-                    width: `${(Number(c.stock) / Math.max(1, ...categories.map((x) => Number(x.stock)))) * 100}%`,
+                    width: `${(Math.abs(Number(c.stock)) / maximum) * 100}%`,
                   }}
                 />
               </div>
@@ -48,34 +50,54 @@ export function CategoryChart({ categories, warehouse, reports }) {
     </section>
   );
 }
-/**
- * Scans per hour today / per day for 7 days. `series` = { today, week } from model.js
- * (demo series in preview mode); `loading` / `error` replace the chart while there is no data.
- */
-export function ScanChart({ series, reports, loading = false, error = "" }) {
+export function ScanChart({ preview, reports, manager = false, activity }) {
   const [view, setView] = useState("chart"),
     [period, setPeriod] = useState("today");
   const week = reports || period === "week",
-    current = series?.[week ? "week" : "today"],
-    values = current?.values || [],
-    labels = current?.labels || [];
-  const status = error
-    ? `Не вдалося завантажити статистику сканувань: ${error}`
-    : loading && !current
-      ? "Завантаження статистики…"
-      : !values.some((n) => n > 0)
-        ? week
-          ? "За останні 7 днів сканувань немає."
-          : "Сьогодні ще немає сканувань."
-        : "";
+    sampleValues = week
+      ? [790, 0, 0, 750, 805, 908, 174]
+      : [
+          manager ? 38 : 44,
+          manager ? 64 : 75,
+          manager ? 46 : 54,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+        ],
+    sampleLabels = week
+      ? ["16.10", "17.10", "18.10", "19.10", "20.10", "21.10", "22.10"]
+      : [
+          "08",
+          "09",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16",
+          "17",
+          "18",
+          "19",
+        ];
+  const series = week ? activity?.scan_days : activity?.scan_hours;
+  const values = preview ? sampleValues : (series || []).map(row => row.count);
+  const labels = preview ? sampleLabels : (series || []).map(row => row.label);
+  const scale = preview ? (week ? 1000 : 85) : chartScale(values);
   return (
     <section className="panel chart-panel">
       <div className="panel-heading">
         <div>
           <h2>Динаміка сканування</h2>
           <small>
-            {reports
-              ? `Останні 7 днів, ${labels.at(-1) || "сьогодні"} ще триває`
+            {reports && preview
+              ? "Останні 7 днів, 22.10 ще триває"
               : week
                 ? "За останні 7 днів"
                 : "Сьогодні за годинами"}
@@ -102,26 +124,25 @@ export function ScanChart({ series, reports, loading = false, error = "" }) {
           />
         </div>
       </div>
-      {status ? (
-        <Empty>{status}</Empty>
+      {!preview && !activity ? (
+        <Empty>Не вдалося завантажити статистику сканувань.</Empty>
       ) : view === "chart" ? (
-        <div className="scan-chart">
+        <div className={`scan-chart ${!preview && !week ? "full-day" : ""}`} role="img" aria-label="Динаміка сканування">
           <div className="y-axis">
-            <span>{current.ticks[0]}</span>
-            <span>{current.ticks[1]}</span>
+            <span>{preview ? (week ? "1 000" : "80") : fmt(scale)}</span>
+            <span>{preview ? (week ? "500" : "40") : fmt(scale / 2)}</span>
             <span>0</span>
           </div>
           <div className="plot">
             {values.map((n, i) => (
-              <div className="scan-column" key={labels[i]}>
+              <div className="scan-column" key={i} title={`${labels[i]}: ${n} сканувань`}>
                 <div className="column-space">
                   {n > 0 ? (
                     <div
-                      className={`column ${i === current.highlight ? "green" : ""}`}
-                      style={{ height: `${(n / current.scale) * 100}%` }}
-                      title={`${labels[i]}: ${fmt(n)}`}
+                      className={`column ${i === (week ? 6 : 2) ? "green" : ""}`}
+                      style={{ height: `${(n / scale) * 100}%` }}
                     >
-                      <b>{fmt(n)}</b>
+                      <b>{n}</b>
                     </div>
                   ) : (
                     <div className="zero">—</div>
@@ -135,9 +156,9 @@ export function ScanChart({ series, reports, loading = false, error = "" }) {
       ) : (
         <Table headers={["Період", "Сканувань"]}>
           {values.map((n, i) => (
-            <tr key={labels[i]}>
+            <tr key={i}>
               <td>{labels[i]}</td>
-              <td>{n ? fmt(n) : "—"}</td>
+              <td>{n}</td>
             </tr>
           ))}
         </Table>

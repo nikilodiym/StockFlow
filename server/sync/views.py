@@ -33,7 +33,6 @@ class SyncPullView(APIView):
         parameters=[
             OpenApiParameter("cursor", str, description="ISO time from the previous pull"),
             OpenApiParameter("device_id", str, description="UUID or a short key such as 'android'"),
-            OpenApiParameter("pending", int, description="Documents still waiting in the phone's outbox"),
             OpenApiParameter("battery_level", int),
         ],
         responses={200: dict},
@@ -43,7 +42,7 @@ class SyncPullView(APIView):
         device_id = services.device_uuid(request.user, device_id) if device_id else None
         state = DeviceStateSerializer(data={
             key: request.query_params[key] for key in ("app_version", "platform", "battery_level") if key in request.query_params
-        } | ({"pending_count": request.query_params["pending"]} if "pending" in request.query_params else {}))
+        })
         state.is_valid(raise_exception=True)
         state = state.validated_data
         return Response(services.build_pull(request.user, request.query_params.get("cursor"), device_id, state))

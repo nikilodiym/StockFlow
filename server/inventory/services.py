@@ -25,7 +25,7 @@ from django.utils import timezone
 from core.exceptions import AccessDenied, DomainError
 from core.permissions import is_manager, is_member
 
-from .models import Document, DocumentLine, Stock, StockMovement, Warehouse
+from .models import Document, DocumentLine, ScanEvent, Stock, StockMovement, Warehouse, WorkerActivity
 
 
 class DocumentError(DomainError):
@@ -76,10 +76,16 @@ def ensure_can_post(user, document):
 # Draft lifecycle
 # ============================================================================
 def post_if_requested(document, user, requested_status):
-    """Compatibility: clients may create/update with "status": "posted" to post right away (if allowed)."""
-    if requested_status == Document.POSTED and can_post(user, document):
-        return post_document(document, user)
-    return document
+    """
+    Compatibility: clients may create/update with "status": "posted" to post right away.
+    Without the right to post the request fails (inside the caller's transaction, so no draft
+    is left behind) instead of silently keeping a draft the client believes is posted.
+    """
+    if requested_status != Document.POSTED:
+        return document
+    if not can_post(user, document):
+        raise AccessDenied("Проводити документи може лише менеджер складу")
+    return post_document(document, user)
 
 
 def soft_delete(document, user):
@@ -245,3 +251,38 @@ def post_opening_balance(product, quantity, user, warehouse=None):
     )
     DocumentLine.objects.create(document=doc, product=product, quantity=quantity)
     return post_document(doc, user)
+
+
+# ============================================================================
+# Phone activity (dashboard statistics)
+# ============================================================================
+@transaction.atomic
+def record_activity(user, report):
+    """
+    Store a phone heartbeat: the latest warehouse / outbox size per device and new scan events.
+    Scan ids come from the phone, so a resent report never doubles the statistics.
+    Returns the ids of the accepted events (the phone deletes only those).
+    """
+    from accounts.models import Device
+    from sync.services import touch_device
+
+    warehouses = {report["warehouse"], *(event["warehouse"] for event in report["events"])}
+    for warehouse_id in warehouses:
+        ensure_member(user, warehouse_id)
+    # Reject a deleted/unknown warehouse before creating any device or events.
+    if Warehouse.objects.filter(pk__in=warehouses, is_active=True).count() != len(warehouses):
+        raise DomainError("Склад недоступний", code="warehouse_unavailable")
+    existing = Device.objects.filter(pk=report["device_id"]).first()
+    if existing and existing.user_id not in (None, user.pk):
+        # Reassignment is allowed on login, not from another user's heartbeat.
+        raise AccessDenied("Пристрій належить іншому користувачу")
+    device = touch_device(user, report["device_id"], {})
+    WorkerActivity.objects.update_or_create(device=device, defaults={
+        "user": user, "warehouse_id": report["warehouse"],
+        "pending_count": report["pending_count"], "reported_at": timezone.now(),
+    })
+    ScanEvent.objects.bulk_create([
+        ScanEvent(id=event["id"], user=user, device=device, warehouse_id=event["warehouse"], scanned_at=event["scanned_at"])
+        for event in report["events"]
+    ], ignore_conflicts=True)
+    return [str(event["id"]) for event in report["events"]]

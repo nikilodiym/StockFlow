@@ -201,3 +201,23 @@ class DocumentLine(models.Model):
         if self.expected_quantity is None:
             return None
         return self.quantity - self.expected_quantity
+
+
+class WorkerActivity(models.Model):
+    """Last foreground report from one phone, with its current warehouse and outbox."""
+
+    device = models.OneToOneField("accounts.Device", on_delete=models.CASCADE, primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
+    pending_count = models.PositiveIntegerField(default=0)
+    reported_at = models.DateTimeField(default=timezone.now)
+
+
+class ScanEvent(models.Model):
+    """One successful camera scan, identified on the phone for safe offline retries."""
+
+    id = models.UUIDField(primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    device = models.ForeignKey("accounts.Device", on_delete=models.CASCADE)
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT)
+    scanned_at = models.DateTimeField(db_index=True)

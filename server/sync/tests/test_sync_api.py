@@ -203,7 +203,7 @@ class TestLegacySync:
         doc_id = uuid.uuid4()
         response = client_for(worker).post("/api/sync/", self.payload(warehouse, make_product(), doc_id), format="json")
         assert response.status_code == 200, response.data
-        assert response.data["results"][0] == {"client_id": str(doc_id), "status": "accepted", "entity_id": str(doc_id), "version": 1}
+        assert response.data["results"][0] == {"client_id": str(doc_id), "status": "accepted", "entity_id": str(doc_id), "version": 1, "document_status": "draft"}
         assert Document.objects.get(pk=doc_id).client_created_at is not None
 
     def test_resend_does_not_double_stock(self, client_for, manager, warehouse, make_product, stock_of):
@@ -263,14 +263,3 @@ def test_push_receive_confirms_transfer(client_for, admin, make_user, warehouse,
     assert stock_of(product, warehouse2) == 2
     assert push(client, [item("receive", transfer.pk)]).data["results"][0]["result"] == "duplicate"
 
-
-def test_pull_records_device_and_queue_size(client_for, worker):
-    from accounts.models import Device
-
-    response = client_for(worker).get("/api/v1/sync/pull/", {"device_id": "android", "pending": 3, "platform": "android"})
-    assert response.status_code == 200
-    device = Device.objects.get(user=worker)
-    assert device.pending_count == 3 and device.platform == "android" and device.last_seen_at is not None
-    client_for(worker).get("/api/v1/sync/pull/", {"device_id": "android", "pending": 0})
-    assert Device.objects.get(user=worker).pending_count == 0  # same phone, same row
-    assert client_for(worker).get("/api/v1/sync/pull/", {"device_id": "android", "pending": -1}).status_code == 400

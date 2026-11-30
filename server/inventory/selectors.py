@@ -6,15 +6,14 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
-from django.db.models import Count, DecimalField, ExpressionWrapper, F, Max, Q, Sum, Value
-from django.db.models.functions import Coalesce, ExtractHour, TruncDate
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum, Value
+from django.db.models.functions import Coalesce, TruncDate, TruncHour
 from django.utils import timezone
 
-from accounts.models import Device
+from accounts.models import Device, Membership
 from catalog.selectors import products_with_stock
 
-from .models import Document, DocumentLine, Stock, StockMovement
+from .models import Document, ScanEvent, Stock, StockMovement, WorkerActivity
 
 ZERO = Value(Decimal(0))
 QTY = DecimalField(max_digits=14, decimal_places=3)
@@ -50,77 +49,74 @@ def incoming_transfers(warehouse_ids=None):
     return queryset if warehouse_ids is None else queryset.filter(destination_warehouse_id__in=warehouse_ids)
 
 
-def _scanned_lines(warehouse_ids=None, user=None):
-    """Document lines with `at` = scan time (sent by the phone) or, if missing, the document's creation time."""
-    lines = DocumentLine.objects.filter(document__is_deleted=False).annotate(
-        at=Coalesce("scanned_at", "document__client_created_at", "document__created_at")
-    )
-    if warehouse_ids is not None:
-        lines = lines.filter(document__warehouse_id__in=warehouse_ids)
-    if user is not None:
-        lines = lines.filter(document__created_by=user)
-    return lines
-
-
 def scans_by_hour(warehouse_ids=None, day=None, user=None):
-    """Scanned lines per hour of a day (dashboard and Profile charts)."""
+    """Camera scans (ScanEvent from the phones) per hour of a day."""
     day = day or timezone.localdate()
-    lines = _scanned_lines(warehouse_ids, user).filter(at__date=day)
-    counts = {row["hour"]: row["n"] for row in lines.annotate(hour=ExtractHour("at")).values("hour").annotate(n=Count("id"))}
+    events = ScanEvent.objects.filter(scanned_at__date=day)
+    if warehouse_ids is not None:
+        events = events.filter(warehouse_id__in=warehouse_ids)
+    if user is not None:
+        events = events.filter(user=user)
+    counts = {
+        timezone.localtime(row["hour"]).hour: row["n"]
+        for row in events.annotate(hour=TruncHour("scanned_at")).values("hour").annotate(n=Count("pk"))
+    }
     return [{"hour": hour, "scans": counts.get(hour, 0)} for hour in range(24)]
 
 
-def scans_by_day(warehouse_ids=None, days=7, end=None, user=None):
-    """Scanned lines per day for the `days` days ending with `end` (today by default), oldest first."""
-    end = end or timezone.localdate()
-    start = end - timedelta(days=days - 1)
-    lines = _scanned_lines(warehouse_ids, user).filter(at__date__gte=start, at__date__lte=end)
-    counts = {row["day"]: row["n"] for row in lines.annotate(day=TruncDate("at")).values("day").annotate(n=Count("id"))}
-    return [{"date": start + timedelta(days=i), "scans": counts.get(start + timedelta(days=i), 0)} for i in range(days)]
-
-
-def worker_activity(warehouse_ids=None, day=None):
+def activity_summary(warehouse_ids=None):
     """
-    People who worked today on the given warehouses: scans of the day, documents still queued
-    on their phones (as last reported), last activity and whether a phone is online right now.
-    Online people first, then by scans.
+    Phone activity for the dashboard: camera scans today / for 7 days (per hour and per day),
+    documents queued on phones and workers with their last report. Only reports on a warehouse
+    where the person is a worker count (managers and admins testing the app are skipped).
     """
-    day = day or timezone.localdate()
-    online_since = timezone.now() - timedelta(minutes=settings.ACTIVE_DEVICE_MINUTES)
-    scans = {
-        row["document__created_by"]: row
-        for row in _scanned_lines(warehouse_ids).filter(at__date=day)
-        .values("document__created_by").annotate(n=Count("id"), last=Max("at"))
-    }
-    devices = Device.objects.filter(user__isnull=False, user__is_active=True, last_seen_at__date=day)
-    if warehouse_ids is not None:
-        devices = devices.filter(user__memberships__warehouse_id__in=warehouse_ids).distinct()
-    phones = {}
-    for device in devices:
-        phones.setdefault(device.user_id, []).append(device)
-
-    users = get_user_model().objects.filter(pk__in=set(scans) | set(phones), is_active=True).prefetch_related(
-        "memberships__warehouse"
+    now = timezone.now()
+    today = timezone.localdate(now)
+    start = today - timedelta(days=6)
+    events = ScanEvent.objects.filter(scanned_at__date__gte=start, scanned_at__lte=now)
+    reports = WorkerActivity.objects.select_related("device", "user", "warehouse").filter(
+        user__is_active=True, device__is_blocked=False,
     )
-    rows = []
-    for user in users:
-        own = phones.get(user.pk, [])
-        memberships = [m for m in user.memberships.all() if warehouse_ids is None or m.warehouse_id in warehouse_ids]
-        warehouse = memberships[0].warehouse if memberships else None
-        seen = [d.last_seen_at for d in own] + ([scans[user.pk]["last"]] if user.pk in scans else [])
-        rows.append({
-            "id": user.pk,
-            "name": user.get_full_name() or user.email,
-            "email": user.email,
-            "warehouse": warehouse.pk if warehouse else None,
-            "warehouse_name": warehouse.name if warehouse else None,
-            "scans_today": scans[user.pk]["n"] if user.pk in scans else 0,
-            "pending": sum(d.pending_count or 0 for d in own),
-            "devices": len(own),
-            "last_activity_at": max(seen) if seen else None,
-            "online": any(d.last_seen_at >= online_since and not d.is_blocked for d in own),
+    if warehouse_ids is not None:
+        events = events.filter(warehouse_id__in=warehouse_ids)
+        reports = reports.filter(warehouse_id__in=warehouse_ids)
+    today_events = events.filter(scanned_at__date=today)
+    by_user = dict(today_events.values("user").annotate(n=Count("pk")).values_list("user", "n"))
+    workers = {}
+    # Filter against the role on the reported warehouse, never against an unrelated membership.
+    memberships = set(Membership.objects.filter(role=Membership.WORKER).values_list("user_id", "warehouse_id"))
+    online_after = now - timedelta(minutes=settings.ACTIVE_DEVICE_MINUTES)
+    for report in reports.order_by("-reported_at"):
+        if (report.user_id, report.warehouse_id) not in memberships or report.user.is_staff:
+            continue
+        device = report.device
+        row = workers.setdefault(report.user_id, {
+            "id": report.user_id, "name": report.user.get_full_name(),
+            "warehouse": report.warehouse_id, "warehouse_name": report.warehouse.name,
+            "last_seen_at": device.last_seen_at, "last_sync_at": device.last_sync_at,
+            "pending_count": 0, "scans_today": by_user.get(report.user_id, 0), "online": False,
         })
-    return sorted(rows, key=lambda row: (not row["online"], -row["scans_today"], row["name"]))
+        row["pending_count"] += report.pending_count
+        row["online"] |= bool(device.last_seen_at and device.last_seen_at > online_after)
+        if device.last_sync_at and (not row["last_sync_at"] or device.last_sync_at > row["last_sync_at"]):
+            row["last_sync_at"] = device.last_sync_at
+    hours = {
+        timezone.localtime(r["hour"]).hour: r["n"]
+        for r in today_events.annotate(hour=TruncHour("scanned_at")).values("hour").annotate(n=Count("pk"))
+    }
+    days = {r["day"]: r["n"] for r in events.annotate(day=TruncDate("scanned_at")).values("day").annotate(n=Count("pk"))}
+    rows = sorted(workers.values(), key=lambda r: (not r["online"], -r["scans_today"], r["name"]))
+    return {
+        "workers": rows, "scans_today": today_events.count(), "scans_week": events.count(),
+        "pending_count": sum(r.pending_count for r in reports),
+        "pending_devices": sum(r.pending_count > 0 for r in reports),
+        "scan_hours": [{"label": f"{h:02d}", "count": hours.get(h, 0)} for h in range(24)],
+        "scan_days": [
+            {"label": (start + timedelta(days=i)).strftime("%d.%m"), "count": days.get(start + timedelta(days=i), 0)}
+            for i in range(7)
+        ],
+        "date": today.isoformat(), "timezone": settings.TIME_ZONE,
+    }
 
 
 def low_stock(warehouse_ids=None):
@@ -206,6 +202,7 @@ def dashboard(user, warehouse_ids=None):
     from catalog.serializers import ProductSerializer
 
     return {
+        "activity": activity_summary(warehouse_ids),
         "products_count": products.count(),
         "stock_units": products.aggregate(total=Sum("total_stock"))["total"] or 0,
         "stock_value": stock_value(warehouse_ids),

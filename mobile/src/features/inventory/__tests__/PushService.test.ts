@@ -69,3 +69,15 @@ it('never sends an unresolved local product id as a server product id', async ()
     expect(apiRequest).not.toHaveBeenCalled();
     expect(DocumentRepository.deleteOutbox).not.toHaveBeenCalled();
 });
+it('keeps a posting queued when the server only acknowledges a draft', async () => {
+    jest.mocked(DocumentRepository.listOutbox).mockResolvedValue([{
+        id: 'draft', created_at: '', payload: JSON.stringify({ changes: [{ document: {
+            status: 'posted', lines: [{ product: 1, quantity: 2, unit: 'шт' }],
+        } }] }),
+    }]);
+    jest.mocked(apiRequest).mockResolvedValue({ ok: true, status: 200,
+        json: async () => ({ results: [{ client_id: 'draft', status: 'accepted', document_status: 'draft' }] }),
+    } as Response);
+    expect(await PushService.push(db, 'http://server/api', 'token')).toMatchObject({ status: 'partial', synced: 0 });
+    expect(DocumentRepository.deleteOutbox).not.toHaveBeenCalled();
+});

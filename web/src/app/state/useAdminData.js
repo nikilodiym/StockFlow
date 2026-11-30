@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearSession, getAll, request } from "../../shared/api/client";
-import { emptyData, resourcesFor } from "../../shared/api/resources";
+import { SINGLE_RESOURCES, emptyData, resourcesFor } from "../../shared/api/resources";
 import { syncEvents } from "../../features/sync/model";
 import { markConflicts } from "../../features/documents/model";
 import { previewData, savePreviewData } from "./preview";
@@ -14,19 +14,27 @@ export default function useAdminData({ preview, user, setUser, admin, warehouse 
   const [loading, setLoading] = useState(false),
     [loadError, setLoadError] = useState("");
   const loadSequence = useRef(0);
+  const loadingData = useRef(false);
 
   useEffect(() => {
     if (preview) savePreviewData(data);
   }, [data, preview]);
 
-  const load = useCallback(async () => {
+  /** `load(true)` is a quiet background refresh: no spinner, skipped while a load is running. */
+  const load = useCallback(async (background = false) => {
     if (preview || !user) return;
+    background = background === true;
+    if (background && loadingData.current) return;
+    loadingData.current = true;
     const sequence = ++loadSequence.current;
-    setLoading(true);
-    setLoadError("");
+    if (!background) setLoading(true);
     const resources = resourcesFor({ admin, warehouse });
     const results = await Promise.allSettled(
-      resources.map(async ([key, url]) => [key, await getAll(url)]),
+      resources.map(async ([key, url]) => {
+        const started = performance.now();
+        const value = await (SINGLE_RESOURCES.includes(key) ? request(url) : getAll(url));
+        return [key, key === "health" ? { ...value, latency: Math.round(performance.now() - started) } : value];
+      }),
     );
     if (sequence !== loadSequence.current) return; // a newer load started
     const failures = results.flatMap((r, i) =>
@@ -37,6 +45,7 @@ export default function useAdminData({ preview, user, setUser, admin, warehouse 
       results.forEach((r) => {
         if (r.status === "fulfilled") next[r.value[0]] = r.value[1];
       });
+      if (results[resources.findIndex(([key]) => key === "health")]?.status === "rejected") next.health = null;
       next.documents = markConflicts(next.documents, next.conflicts);
       next.events = syncEvents(next.batches);
       return next;
@@ -44,9 +53,9 @@ export default function useAdminData({ preview, user, setUser, admin, warehouse 
     if (results.some((r) => r.status === "rejected" && r.reason.status === 401)) {
       clearSession();
       setUser(null);
-    } else if (failures.length)
-      setLoadError("Частину даних не завантажено. " + failures.join("; "));
-    setLoading(false);
+    } else setLoadError(failures.length ? "Частину даних не завантажено. " + failures.join("; ") : "");
+    loadingData.current = false;
+    if (!background) setLoading(false);
   }, [preview, user, admin, warehouse, setUser]);
 
   useEffect(() => {

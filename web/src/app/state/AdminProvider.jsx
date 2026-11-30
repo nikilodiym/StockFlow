@@ -10,6 +10,7 @@ import useAdminData from "./useAdminData";
 import useFilters from "./useFilters";
 import useModal from "./useModal";
 import useNavigation from "./useNavigation";
+import useAutoRefresh from "./useAutoRefresh";
 import useToast from "./useToast";
 
 const AdminContext = createContext(null);
@@ -41,6 +42,7 @@ export function AdminProvider({ children }) {
   const { toast, say } = useToast();
   const store = useAdminData({ preview, user, setUser, admin, warehouse: filters.warehouse });
   const modal = useModal(() => store.loading);
+  useAutoRefresh({ load: store.load, preview, user, paused: modal.modal });
 
   // The users page is for administrators only.
   useEffect(() => {

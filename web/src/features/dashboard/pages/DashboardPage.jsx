@@ -1,60 +1,49 @@
 import { Download } from "lucide-react";
 import { useAdmin } from "../../../app/state/AdminProvider";
 import { exportCSV } from "../../../shared/lib/csv";
-import { fmt, initials } from "../../../shared/lib/format";
+import { dateParts, fmt, initials } from "../../../shared/lib/format";
 import { Button, Empty, Table, Tile } from "../../../shared/ui";
-import { firstConflict } from "../../documents/model";
+import { firstConflict, inWarehouse, inventoryDifferences } from "../../documents/model";
 import SyncEvents from "../../sync/components/SyncEvents";
 import { PREVIEW_CATEGORY_STOCK } from "../../warehouses/model";
 import { CategoryChart, ScanChart } from "../components/Charts";
-import useDashboardStats from "../hooks/useDashboardStats";
-import {
-  daySeries,
-  hourSeries,
-  previewScanSeries,
-  previewWorkerRows,
-  queueTotal,
-  scanTotals,
-  workerRows,
-} from "../model";
 
-/** Dashboard; with `reports` it is the "Аналітика та звіти" page. */
+/**
+ * Dashboard; with `reports` it is the "Аналітика та звіти" page.
+ * Scan statistics and workers come from /dashboard/ (field `activity`), reported by the phones.
+ */
 export default function DashboardPage({ reports = false }) {
   const { data, categories, preview, warehouse, go, open, setLow, admin } = useAdmin();
+  const activity = data.dashboard?.activity;
+  const documents = data.documents.filter(doc => inWarehouse(doc, warehouse));
+  const differences = inventoryDifferences(documents, warehouse);
   const selected = data.warehouses.find((w) => String(w.id) === warehouse),
     total = data.products.reduce((sum, p) => sum + Number(p.stock), 0),
     low = data.products.filter((p) => Number(p.stock) <= Number(p.min_stock));
-  const scans = useDashboardStats({ preview, warehouse, version: data.documents }),
-    scanSeries = preview
-      ? previewScanSeries(!admin)
-      : scans.stats && { today: hourSeries(scans.stats.hours), week: daySeries(scans.stats.days) },
-    scanTotal = scanTotals(scans.stats);
   const active = preview
-      ? previewWorkerRows(data.users, warehouse)
-      : workerRows(scans.stats?.workers),
-    queue = queueTotal(scans.stats?.workers);
+    ? data.users
+        .filter((u) => [5, 7, 9, 6].includes(u.id))
+        .sort((x, y) => [5, 7, 9, 6].indexOf(x.id) - [5, 7, 9, 6].indexOf(y.id))
+        .filter((u) => !warehouse || String(u.warehouse) === warehouse)
+    : activity?.workers || [];
   const metrics = reports
     ? [
         [
-          preview ? 3456 : (scanTotal?.week ?? "—"),
+          preview ? 3456 : activity?.scans_week ?? "—",
           "Сканів за 7 днів",
-          preview
-            ? "У середньому 494 на день"
-            : scanTotal
-              ? `У середньому ${fmt(scanTotal.average)} на день`
-              : "Немає статистики сканувань",
+          preview ? "У середньому 494 на день" : `У середньому ${fmt((activity?.scans_week || 0) / 7)} на день`,
           "",
         ],
         [
           preview
             ? 12
-            : data.documents.filter(
+            : documents.filter(
                 (d) =>
                   d.created_at &&
                   Date.now() - new Date(d.created_at).getTime() < 604800000,
               ).length,
           "Документів за 7 днів",
-          preview ? "Синхронізовано 6" : "За даними сервера",
+          preview ? "Синхронізовано 6" : `Проведено ${documents.filter(d => (d.server_status ?? d.status) === "posted").length}`,
           "",
         ],
         [
@@ -66,9 +55,9 @@ export default function DashboardPage({ reports = false }) {
         [
           preview
             ? 3
-            : data.conflicts.filter((c) => c.status === "open").length,
+            : differences.length,
           "Розбіжності інвентаризації",
-          preview ? "Надлишок +10 · нестача -3" : "Невирішені конфлікти",
+          preview ? "Надлишок +10 · нестача -3" : `Надлишок +${fmt(differences.reduce((sum, row) => sum + Math.max(0, row.difference), 0))} · нестача ${fmt(differences.reduce((sum, row) => sum + Math.min(0, row.difference), 0))}`,
           "",
         ],
         [low.length, "Нижче мінімуму", "Потрібне поповнення", ""],
@@ -81,13 +70,9 @@ export default function DashboardPage({ reports = false }) {
           "",
         ],
         [
-          preview ? (warehouse ? 148 : 174) : (scanTotal?.today ?? "—"),
+          preview ? (warehouse ? 148 : 174) : activity?.scans_today ?? "—",
           "Сканів сьогодні",
-          preview
-            ? "Зміна 08:00–20:00"
-            : scanTotal
-              ? "За даними сервера"
-              : "Немає статистики сканувань",
+          preview ? "Зміна 08:00–20:00" : "Успішні сканування камерою",
           "",
         ],
         [
@@ -95,11 +80,7 @@ export default function DashboardPage({ reports = false }) {
             ? warehouse
               ? 6
               : 7
-            : data.documents.filter(
-                (d) =>
-                  d.created_at?.slice(0, 10) ===
-                  new Date().toISOString().slice(0, 10),
-              ).length,
+            : data.dashboard?.documents_today ?? 0,
           "Документів сьогодні",
           preview
             ? "22 жовтня"
@@ -110,22 +91,17 @@ export default function DashboardPage({ reports = false }) {
           "",
         ],
         [
-          preview ? (warehouse ? 26 : 28) : (queue?.pending ?? "—"),
+          preview ? (warehouse ? 26 : 28) : activity?.pending_count ?? "—",
           "Не синхронізовано",
           preview
             ? warehouse
               ? "записів на 1 пристрої"
               : "записів на 2 пристроях"
-            : !queue
-              ? "Немає звіту про чергу"
-              : queue.pending
-                ? `документів у черзі · комірників: ${queue.workers}`
-                : "Усе синхронізовано",
+            : `документів на ${activity?.pending_devices ?? 0} пристроях`,
           "amber",
         ],
         [
-          data.documents.filter((d) => d.status === "conflict").length ||
-            data.conflicts.filter((c) => c.status === "open").length,
+          documents.filter((d) => d.status === "conflict").length,
           "Конфлікт",
           preview ? "ІНВ-0145" : "Невирішені конфлікти",
           "red",
@@ -146,12 +122,7 @@ export default function DashboardPage({ reports = false }) {
       />
     ),
     scanChart = (
-      <ScanChart
-        series={scanSeries}
-        reports={reports}
-        loading={scans.loading}
-        error={scans.error}
-      />
+      <ScanChart preview={preview} reports={reports} manager={!admin} activity={activity} />
     );
   return (
     <>
@@ -166,8 +137,13 @@ export default function DashboardPage({ reports = false }) {
             onClick={() =>
               exportCSV(
                 "warego-report.csv",
-                ["Категорія", "Залишок"],
-                categories.map((c) => [c.name, c.stock]),
+                ["Розділ", "Період / назва", "Значення", "Облік", "Факт"],
+                [
+                  ...categories.map(c => ["Залишки", c.name, c.stock]),
+                  ...(activity?.scan_days || []).map(row => ["Сканування", row.label, row.count]),
+                  ...differences.map(row => ["Інвентаризація", row.product_name, row.difference, row.expected_quantity, row.quantity]),
+                  ...low.map(p => ["Низький залишок", p.name, p.stock, p.min_stock]),
+                ],
               )
             }
           >
@@ -198,7 +174,7 @@ export default function DashboardPage({ reports = false }) {
           </button>
         ))}
       </div>
-      <div className="dashboard-grid">
+      <div className={`dashboard-grid ${reports ? "reports-grid" : admin ? "admin-dashboard-grid" : "manager-dashboard-grid"}`}>
         {reports ? (
           <>
             {scanChart}
@@ -215,47 +191,54 @@ export default function DashboardPage({ reports = false }) {
             <section className="panel workers-panel">
               <div className="list-heading">
                 <h2>Активні комірники</h2>
-                <small>{active.filter((u) => u.online).length} онлайн</small>
+                <small>
+                  {preview
+                    ? `${active.filter((u) => u.id !== 6).length} онлайн`
+                    : `${active.filter(u => u.online).length} онлайн`}
+                </small>
               </div>
               {active.length ? (
-                active.map((u) => (
+                active.map((u, i) => (
                   <div className="worker-row" key={u.id}>
                     <Tile>{initials(u.name)}</Tile>
                     <span className="worker-name">
                       {u.name}
-                      <small>{u.subtitle}</small>
+                      <small>
+                        {preview ? `Склад №${u.warehouse}` : u.warehouse_name} ·{" "}
+                        {u.code || u.id}
+                      </small>
                     </span>
                     <span className="online">
-                      <i className={u.online ? "" : "gray"} />
-                      {u.status}
+                      <i className={(preview ? u.id === 6 : !u.online) ? "gray" : ""} />
+                      {preview ? (u.id === 6 ? "Зміна з 14:00" : "Онлайн") : u.online ? "Онлайн" : "Офлайн"}
                     </span>
                     <span>
-                      {fmt(u.scans)}
+                      {preview
+                        ? { 5: 148, 7: 14, 9: 12, 6: 0 }[u.id] || 0
+                        : fmt(u.scans_today)}
                       <small>Сканів</small>
                     </span>
                     <span>
-                      {fmt(u.pending)}
+                      {preview ? { 5: 26, 7: 2 }[u.id] || 0 : fmt(u.pending_count)}
                       <small>у черзі</small>
                     </span>
                     <span>
-                      {u.time}
-                      <small>{u.date}</small>
+                      {preview
+                        ? { 5: "09:12", 7: "09:12", 9: "10:02", 6: "19:48" }[
+                            u.id
+                          ]
+                        : dateParts(u.last_sync_at || u.last_seen_at)[1]}
+                      <small>{preview ? "22.10" : dateParts(u.last_sync_at || u.last_seen_at)[0]}</small>
                     </span>
                   </div>
                 ))
               ) : (
-                <Empty>
-                  {scans.error
-                    ? `Не вдалося завантажити комірників: ${scans.error}`
-                    : scans.loading
-                      ? "Завантаження…"
-                      : "Сьогодні ще ніхто не працював."}
-                </Empty>
+                <Empty>{activity ? "Комірники ще не надсилали звітів. Відкрийте оновлений застосунок в онлайн-режимі." : "Не вдалося завантажити активність комірників."}</Empty>
               )}
             </section>
-            <section className="panel">
+            <section className="panel sync-panel">
               <div className="list-heading">
-                <h2>Синхронізації</h2>
+                <h2>Журнал останніх синхронізацій</h2>
                 <button className="text-button" onClick={() => open("sync")}>
                   Усі
                 </button>
@@ -272,30 +255,32 @@ export default function DashboardPage({ reports = false }) {
               </div>
               <Table
                 headers={["Товар", "Облік", "Факт", "Різниця"]}
-                empty={!preview}
+                empty={!preview && !differences.length}
               >
-                {preview &&
-                  [
-                    ["Фарба акрилова біла 2.5л", 118, 126, 8],
-                    ["Саморізи 3.5×25 (уп. 1000)", 61, 58, -3],
-                    ["Рівень будівельний 60см", 6, 8, 2],
-                  ].map(([name, x, y, z]) => (
+                {(preview ? [
+                    { product_name: "Фарба акрилова біла 2.5л", expected_quantity: 118, quantity: 126, difference: 8 },
+                    { product_name: "Саморізи 3.5×25 (уп. 1000)", expected_quantity: 61, quantity: 58, difference: -3 },
+                    { product_name: "Рівень будівельний 60см", expected_quantity: 6, quantity: 8, difference: 2 },
+                  ] : differences).map((row, i) => (
                     <tr
                       className="clickable"
-                      key={name}
+                      key={`${row.document?.id || "preview"}-${row.id || i}`}
                       onClick={() =>
-                        open("document", firstConflict(data.documents))
+                        open(
+                          "document",
+                          row.document || firstConflict(data.documents),
+                        )
                       }
                     >
                       <td>
-                        {name}
-                        <small>ІНВ-0145 · Склад №1</small>
+                        {row.product_name}
+                        <small>{preview ? "ІНВ-0145 · Склад №1" : `${row.document.number} · ${row.document.warehouse_name}`}</small>
                       </td>
-                      <td>{x}</td>
-                      <td>{y}</td>
+                      <td>{fmt(row.expected_quantity)}</td>
+                      <td>{fmt(row.quantity)}</td>
                       <td>
-                        {z > 0 ? "+" : ""}
-                        {z}
+                        {row.difference > 0 ? "+" : ""}
+                        {fmt(row.difference)}
                       </td>
                     </tr>
                   ))}

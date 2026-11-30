@@ -79,7 +79,7 @@ export const PushService = {
                     throw new Error(`Сервер повернув ${response.status}. ${message}`);
                 }
                 const body = await readJson<{
-                    results?: { client_id: string; status: string; reason?: string; code?: string }[];
+                    results?: { client_id: string; status: string; document_status?: string; reason?: string; code?: string }[];
                 }>(response);
                 const result = body.results?.find((r) => r.client_id === entry.id);
                 if (!result || result.status !== 'accepted') {
@@ -89,6 +89,8 @@ export const PushService = {
                             'Сервер не підтвердив збереження документа. Локальні дані залишено в черзі.',
                     );
                 }
+                if (document?.status === 'posted' && result.document_status && result.document_status !== 'posted')
+                    throw new Error('Сервер зберіг чернетку, але не підтвердив проведення. Документ залишено в черзі.');
                 await DocumentRepository.deleteOutbox(db, entry.id);
                 synced++;
             } catch (error) {

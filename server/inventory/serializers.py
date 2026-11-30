@@ -1,6 +1,9 @@
 from decimal import Decimal
 
+from datetime import timedelta
+
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from catalog.models import Product, Unit
@@ -175,3 +178,25 @@ class DocumentSerializer(serializers.ModelSerializer):
         if lines is not None:
             self._write_lines(doc, lines)
         return doc
+
+
+class ScanEventSerializer(serializers.Serializer):
+    """One successful camera scan; the id comes from the phone, so a resend is not counted twice."""
+
+    id = serializers.UUIDField()
+    warehouse = serializers.IntegerField(min_value=1)
+    scanned_at = serializers.DateTimeField()
+
+    def validate_scanned_at(self, value):
+        if value > timezone.now() + timedelta(minutes=5):
+            raise serializers.ValidationError("Час сканування не може бути в майбутньому")
+        return value
+
+
+class ActivityReportSerializer(serializers.Serializer):
+    """Foreground heartbeat of a phone: its warehouse, outbox size and scans since the last report."""
+
+    device_id = serializers.UUIDField()
+    warehouse = serializers.IntegerField(min_value=1)
+    pending_count = serializers.IntegerField(min_value=0)
+    events = ScanEventSerializer(many=True, max_length=500, default=list)

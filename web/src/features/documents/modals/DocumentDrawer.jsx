@@ -1,4 +1,4 @@
-/** Document drawer: summary, lines, print / CSV export, and sync-conflict resolution. */
+/** Document drawer: summary, lines, posting a draft, print / CSV export, and sync-conflict resolution. */
 import { ArrowDownToLine, Download, FileText, Printer, TriangleAlert } from "lucide-react";
 import useFormField from "../../../app/modals/useFormField";
 import useModalAction from "../../../app/modals/useModalAction";
@@ -6,15 +6,17 @@ import { useAdmin } from "../../../app/state/AdminProvider";
 import { exportCSV } from "../../../shared/lib/csv";
 import { statuses, types } from "../../../shared/lib/dictionaries";
 import { dateParts, fmt } from "../../../shared/lib/format";
-import { Badge, Button, Empty, Table, Tile } from "../../../shared/ui";
-import { resolveConflict } from "../api";
-import { openConflictOf, statusTone } from "../model";
+import { Button, Empty, Table, Tile } from "../../../shared/ui";
+import { postDocument, resolveConflict } from "../api";
+import DocumentStatusBadge from "../components/DocumentStatusBadge";
+import { documentStatus, openConflictOf } from "../model";
 
 export default function DocumentDrawer() {
-  const { modal, form, data, setData, preview, loading, load, say } = useAdmin();
+  const { modal, form, data, setData, preview, loading, setLoading, setError, load, say, admin, user } = useAdmin();
   const patch = useFormField();
   const run = useModalAction();
-  const item = modal.item;
+  // The freshest copy: background refreshes update the list while the drawer is open.
+  const item = data.documents.find((d) => d.id === modal.item?.id) || modal.item;
   if (!item) return <Empty>Документ не знайдено.</Empty>;
 
   const conflict = item.status === "conflict";
@@ -49,6 +51,36 @@ export default function DocumentDrawer() {
       say("Конфлікт вирішено");
     });
 
+  const canPost =
+    !conflict &&
+    item.status === "draft" &&
+    (admin ||
+      user.memberships?.some(
+        (m) => String(m.warehouse) === String(item.warehouse) && m.role === "manager",
+      ));
+  // Stays open after posting: the drawer shows the new status.
+  const post = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      if (preview)
+        setData((d) => ({
+          ...d,
+          documents: d.documents.map((doc) => (doc.id === item.id ? { ...doc, status: "posted" } : doc)),
+        }));
+      else {
+        const saved = await postDocument(item.id);
+        setData((d) => ({ ...d, documents: d.documents.map((doc) => (doc.id === item.id ? saved : doc)) }));
+        await load(true);
+      }
+      say("Документ проведено");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <>
       <div className="document-heading">
@@ -63,7 +95,7 @@ export default function DocumentDrawer() {
         </div>
       </div>
       <div className="document-status">
-        <Badge tone={statusTone(item.status)}>{statuses[item.status]}</Badge>
+        <DocumentStatusBadge document={item} />
         <small>{data.warehouses.find((w) => w.id === item.warehouse)?.name}</small>
       </div>
       <div className="document-summary">
@@ -154,9 +186,12 @@ export default function DocumentDrawer() {
         ))}
       </Table>
       <div className="note">
-        Автор: {item.created_by_name} · Статус: {statuses[item.status]}
+        Автор: {item.created_by_name} · Статус: {statuses[documentStatus(item)]}
       </div>
       <div className="drawer-footer">
+        {canPost && (
+          <Button tone="primary" disabled={loading} onClick={post}>Провести документ</Button>
+        )}
         <Button icon={Printer} onClick={() => window.print()}>
           Друк
         </Button>
