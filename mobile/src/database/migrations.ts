@@ -20,6 +20,10 @@ export const MIGRATIONS: Migration[] = [
     },
     { version: 3, up: (db) => db.execAsync(SCHEMA_V3) },
     { version: 4, up: (db) => db.execAsync(SCHEMA_V4) },
+    { version: 5, up: (db) => db.execAsync(`CREATE TABLE IF NOT EXISTS scan_events (
+        id TEXT PRIMARY KEY, server_url TEXT NOT NULL, user_id INTEGER NOT NULL,
+        warehouse INTEGER NOT NULL, scanned_at TEXT NOT NULL
+    )`) },
 ];
 
 export const LATEST_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

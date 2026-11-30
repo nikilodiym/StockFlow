@@ -108,7 +108,10 @@ def dashboard(user, warehouse_ids=None):
     low = low_stock(warehouse_ids)
     from catalog.serializers import ProductSerializer
 
+    from .activity import activity_summary
+
     return {
+        "activity": activity_summary(warehouse_ids),
         "products_count": products.count(),
         "stock_units": products.aggregate(total=Sum("total_stock"))["total"] or 0,
         "stock_value": stock_value(warehouse_ids),

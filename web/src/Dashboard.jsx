@@ -1,7 +1,8 @@
 import { WifiOff, TriangleAlert, CircleCheck, Download } from "lucide-react";
 import { CategoryChart, ScanChart } from "./Charts";
-import { Table, Tile, Button, Empty, fmt, initials } from "./ui";
+import { Table, Tile, Button, Empty, fmt, initials, dateParts } from "./ui";
 import { exportCSV } from "./api";
+import { inWarehouse, inventoryDifferences } from "./analytics";
 export function Events({ a, compact = false }) {
   return (
     <div className={`events ${compact ? "compact" : ""}`}>
@@ -49,6 +50,9 @@ export function Events({ a, compact = false }) {
 }
 export default function Dashboard({ a, reports = false }) {
   const { data, categories, preview, warehouse, go, open, setLow } = a;
+  const activity = data.dashboard?.activity;
+  const documents = data.documents.filter(doc => inWarehouse(doc, warehouse));
+  const differences = inventoryDifferences(documents, warehouse);
   const selected = data.warehouses.find((w) => String(w.id) === warehouse),
     total = data.products.reduce((sum, p) => sum + Number(p.stock), 0),
     low = data.products.filter((p) => Number(p.stock) <= Number(p.min_stock));
@@ -57,32 +61,25 @@ export default function Dashboard({ a, reports = false }) {
         .filter((u) => [5, 7, 9, 6].includes(u.id))
         .sort((x, y) => [5, 7, 9, 6].indexOf(x.id) - [5, 7, 9, 6].indexOf(y.id))
         .filter((u) => !warehouse || String(u.warehouse) === warehouse)
-    : data.users.filter((u) =>
-        (data.devices || []).some(
-          (d) =>
-            d.user === u.id &&
-            d.last_seen_at &&
-            Date.now() - new Date(d.last_seen_at).getTime() < 900000,
-        ),
-      );
+    : activity?.workers || [];
   const metrics = reports
     ? [
         [
-          preview ? 3456 : "—",
+          preview ? 3456 : activity?.scans_week ?? "—",
           "Сканів за 7 днів",
-          preview ? "У середньому 494 на день" : "Немає статистики сканувань",
+          preview ? "У середньому 494 на день" : `У середньому ${fmt((activity?.scans_week || 0) / 7)} на день`,
           "",
         ],
         [
           preview
             ? 12
-            : data.documents.filter(
+            : documents.filter(
                 (d) =>
                   d.created_at &&
                   Date.now() - new Date(d.created_at).getTime() < 604800000,
               ).length,
           "Документів за 7 днів",
-          preview ? "Синхронізовано 6" : "За даними сервера",
+          preview ? "Синхронізовано 6" : `Проведено ${documents.filter(d => (d.server_status ?? d.status) === "posted").length}`,
           "",
         ],
         [
@@ -94,9 +91,9 @@ export default function Dashboard({ a, reports = false }) {
         [
           preview
             ? 3
-            : data.conflicts.filter((c) => c.status === "open").length,
+            : differences.length,
           "Розбіжності інвентаризації",
-          preview ? "Надлишок +10 · нестача -3" : "Невирішені конфлікти",
+          preview ? "Надлишок +10 · нестача -3" : `Надлишок +${fmt(differences.reduce((sum, row) => sum + Math.max(0, row.difference), 0))} · нестача ${fmt(differences.reduce((sum, row) => sum + Math.min(0, row.difference), 0))}`,
           "",
         ],
         [low.length, "Нижче мінімуму", "Потрібне поповнення", ""],
@@ -109,9 +106,9 @@ export default function Dashboard({ a, reports = false }) {
           "",
         ],
         [
-          preview ? (warehouse ? 148 : 174) : "—",
+          preview ? (warehouse ? 148 : 174) : activity?.scans_today ?? "—",
           "Сканів сьогодні",
-          preview ? "Зміна 08:00–20:00" : "Немає статистики сканувань",
+          preview ? "Зміна 08:00–20:00" : "Успішні сканування камерою",
           "",
         ],
         [
@@ -119,11 +116,7 @@ export default function Dashboard({ a, reports = false }) {
             ? warehouse
               ? 6
               : 7
-            : data.documents.filter(
-                (d) =>
-                  d.created_at?.slice(0, 10) ===
-                  new Date().toISOString().slice(0, 10),
-              ).length,
+            : data.dashboard?.documents_today ?? 0,
           "Документів сьогодні",
           preview
             ? "22 жовтня"
@@ -134,18 +127,17 @@ export default function Dashboard({ a, reports = false }) {
           "",
         ],
         [
-          preview ? (warehouse ? 26 : 28) : "—",
+          preview ? (warehouse ? 26 : 28) : activity?.pending_count ?? "—",
           "Не синхронізовано",
           preview
             ? warehouse
               ? "записів на 1 пристрої"
               : "записів на 2 пристроях"
-            : "Немає звіту про чергу",
+            : `документів на ${activity?.pending_devices ?? 0} пристроях`,
           "amber",
         ],
         [
-          data.documents.filter((d) => d.status === "conflict").length ||
-            data.conflicts.filter((c) => c.status === "open").length,
+          documents.filter((d) => d.status === "conflict").length,
           "Конфлікт",
           preview ? "ІНВ-0145" : "Невирішені конфлікти",
           "red",
@@ -174,7 +166,7 @@ export default function Dashboard({ a, reports = false }) {
       />
     ),
     scanChart = (
-      <ScanChart preview={preview} reports={reports} manager={!a.admin} />
+      <ScanChart preview={preview} reports={reports} manager={!a.admin} activity={activity} />
     );
   return (
     <>
@@ -189,8 +181,13 @@ export default function Dashboard({ a, reports = false }) {
             onClick={() =>
               exportCSV(
                 "warego-report.csv",
-                ["Категорія", "Залишок"],
-                categories.map((c) => [c.name, c.stock]),
+                ["Розділ", "Період / назва", "Значення", "Облік", "Факт"],
+                [
+                  ...categories.map(c => ["Залишки", c.name, c.stock]),
+                  ...(activity?.scan_days || []).map(row => ["Сканування", row.label, row.count]),
+                  ...differences.map(row => ["Інвентаризація", row.product_name, row.difference, row.expected_quantity, row.quantity]),
+                  ...low.map(p => ["Низький залишок", p.name, p.stock, p.min_stock]),
+                ],
               )
             }
           >
@@ -221,7 +218,7 @@ export default function Dashboard({ a, reports = false }) {
           </button>
         ))}
       </div>
-      <div className="dashboard-grid">
+      <div className={`dashboard-grid ${reports ? "reports-grid" : a.admin ? "admin-dashboard-grid" : "manager-dashboard-grid"}`}>
         {reports ? (
           <>
             {scanChart}
@@ -241,7 +238,7 @@ export default function Dashboard({ a, reports = false }) {
                 <small>
                   {preview
                     ? `${active.filter((u) => u.id !== 6).length} онлайн`
-                    : `${active.length} онлайн`}
+                    : `${active.filter(u => u.online).length} онлайн`}
                 </small>
               </div>
               {active.length ? (
@@ -251,22 +248,22 @@ export default function Dashboard({ a, reports = false }) {
                     <span className="worker-name">
                       {u.name}
                       <small>
-                        Склад №{u.warehouse || u.memberships?.[0]?.warehouse} ·{" "}
+                        {preview ? `Склад №${u.warehouse}` : u.warehouse_name} ·{" "}
                         {u.code || u.id}
                       </small>
                     </span>
                     <span className="online">
-                      <i className={u.id === 6 && preview ? "gray" : ""} />
-                      {u.id === 6 && preview ? "Зміна з 14:00" : "Онлайн"}
+                      <i className={(preview ? u.id === 6 : !u.online) ? "gray" : ""} />
+                      {preview ? (u.id === 6 ? "Зміна з 14:00" : "Онлайн") : u.online ? "Онлайн" : "Офлайн"}
                     </span>
                     <span>
                       {preview
                         ? { 5: 148, 7: 14, 9: 12, 6: 0 }[u.id] || 0
-                        : "—"}
+                        : fmt(u.scans_today)}
                       <small>Сканів</small>
                     </span>
                     <span>
-                      {preview ? { 5: 26, 7: 2 }[u.id] || 0 : "—"}
+                      {preview ? { 5: 26, 7: 2 }[u.id] || 0 : fmt(u.pending_count)}
                       <small>у черзі</small>
                     </span>
                     <span>
@@ -274,18 +271,18 @@ export default function Dashboard({ a, reports = false }) {
                         ? { 5: "09:12", 7: "09:12", 9: "10:02", 6: "19:48" }[
                             u.id
                           ]
-                        : "—"}
-                      <small>{preview ? "22.10" : ""}</small>
+                        : dateParts(u.last_sync_at || u.last_seen_at)[1]}
+                      <small>{preview ? "22.10" : dateParts(u.last_sync_at || u.last_seen_at)[0]}</small>
                     </span>
                   </div>
                 ))
               ) : (
-                <Empty>Немає активних комірників.</Empty>
+                <Empty>{activity ? "Комірники ще не надсилали звітів. Відкрийте оновлений застосунок в онлайн-режимі." : "Не вдалося завантажити активність комірників."}</Empty>
               )}
             </section>
-            <section className="panel">
+            <section className="panel sync-panel">
               <div className="list-heading">
-                <h2>Активні комірники</h2>
+                <h2>Журнал останніх синхронізацій</h2>
                 <button className="text-button" onClick={() => open("sync")}>
                   Усі
                 </button>
@@ -302,33 +299,32 @@ export default function Dashboard({ a, reports = false }) {
               </div>
               <Table
                 headers={["Товар", "Облік", "Факт", "Різниця"]}
-                empty={!preview}
+                empty={!preview && !differences.length}
               >
-                {preview &&
-                  [
-                    ["Фарба акрилова біла 2.5л", 118, 126, 8],
-                    ["Саморізи 3.5×25 (уп. 1000)", 61, 58, -3],
-                    ["Рівень будівельний 60см", 6, 8, 2],
-                  ].map(([name, x, y, z]) => (
+                {(preview ? [
+                    { product_name: "Фарба акрилова біла 2.5л", expected_quantity: 118, quantity: 126, difference: 8 },
+                    { product_name: "Саморізи 3.5×25 (уп. 1000)", expected_quantity: 61, quantity: 58, difference: -3 },
+                    { product_name: "Рівень будівельний 60см", expected_quantity: 6, quantity: 8, difference: 2 },
+                  ] : differences).map((row, i) => (
                     <tr
                       className="clickable"
-                      key={name}
+                      key={`${row.document?.id || "preview"}-${row.id || i}`}
                       onClick={() =>
                         open(
                           "document",
-                          data.documents.find((d) => d.status === "conflict"),
+                          row.document || data.documents.find((d) => d.status === "conflict"),
                         )
                       }
                     >
                       <td>
-                        {name}
-                        <small>ІНВ-0145 · Склад №1</small>
+                        {row.product_name}
+                        <small>{preview ? "ІНВ-0145 · Склад №1" : `${row.document.number} · ${row.document.warehouse_name}`}</small>
                       </td>
-                      <td>{x}</td>
-                      <td>{y}</td>
+                      <td>{fmt(row.expected_quantity)}</td>
+                      <td>{fmt(row.quantity)}</td>
                       <td>
-                        {z > 0 ? "+" : ""}
-                        {z}
+                        {row.difference > 0 ? "+" : ""}
+                        {fmt(row.difference)}
                       </td>
                     </tr>
                   ))}

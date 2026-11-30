@@ -217,7 +217,9 @@ def _save_document(user, device, doc, data, doc_id=None):
         raise PermissionDenied("Немає доступу до цього складу")
     extra = {"device": device} if doc else {"device": device, "created_by": user}
     doc = serializer.save(**extra)
-    if data.get("status") == Document.POSTED and can_post(user, doc):
+    if data.get("status") == Document.POSTED:
+        if not can_post(user, doc):
+            raise PermissionDenied("Проводити документи може лише менеджер складу")
         doc = post_document(doc, user)
     return doc
 
@@ -232,7 +234,15 @@ def _process_item(user, device, batch, item):
 
             if op == "create":
                 if doc:
-                    return {**result, "result": DUPLICATE, "version": doc.version, "number": doc.number}
+                    if not is_member(user, doc.warehouse_id):
+                        raise PermissionDenied("Немає доступу до цього складу")
+                    # A retry must not acknowledge a requested posting while the
+                    # server still holds a draft (e.g. after an earlier sync).
+                    if data.get("status") == Document.POSTED and doc.is_draft:
+                        if not can_post(user, doc):
+                            raise PermissionDenied("Проводити документи може лише менеджер складу")
+                        return {**result, **_conflict(batch, user, item, doc, SyncConflict.VERSION_MISMATCH)}
+                    return {**result, "result": DUPLICATE, "version": doc.version, "number": doc.number, "status": doc.status}
                 if _has_inactive_products(data):
                     return {**result, **_conflict(batch, user, item, None, SyncConflict.PRODUCT_INACTIVE)}
                 doc = _save_document(user, device, None, data, doc_id)
@@ -444,13 +454,19 @@ def legacy_sync(user, payload):
             data["client_created_at"] = data.pop("created_at")
         exists = Document.objects.filter(pk=doc_id).exists()
         version = data.pop("version", None)
+        server_doc = Document.objects.filter(pk=doc_id).first() if exists else None
+        # Repeated delivery of the same posted document is idempotent. Do not
+        # rewrite lines or create stock movements a second time.
+        already_posted = server_doc and server_doc.status == Document.POSTED and data.get("status") == Document.POSTED
         items.append({
-            "entity": "document", "id": doc_id, "op": "update" if exists else "create",
+            "entity": "document", "id": doc_id, "op": "post" if already_posted else "update" if exists else "create",
             "base_version": version if exists else None, "data": data,
         })
         client_ids.append((index, client_id))
     digest = hashlib.sha256(json.dumps(changes, sort_keys=True, default=str).encode()).hexdigest()
-    batch_id = uuid.uuid5(uuid.NAMESPACE_URL, f"stockflow-legacy:{user.pk}:{digest}")
+    # Version the adapter so cached acknowledgements from the old silent-draft
+    # behaviour cannot discard a phone's pending posting after this fix.
+    batch_id = uuid.uuid5(uuid.NAMESPACE_URL, f"stockflow-legacy-v2:{user.pk}:{digest}")
     response = process_push(user, {"batch_id": batch_id, "device_id": device_id, "device": {"platform": device_key}, "items": items})
 
     mapping = {APPLIED: "accepted", DUPLICATE: "accepted", CONFLICT: "conflict", ERROR: "rejected"}
@@ -461,6 +477,8 @@ def legacy_sync(user, payload):
             entry["duplicate"] = True
         if item.get("version") is not None:
             entry["version"] = item["version"]
+        if item.get("status") is not None:
+            entry["document_status"] = item["status"]
         if item["result"] == ERROR:
             entry["reason"] = item.get("error")
             entry["code"] = item.get("code", "validation_error")

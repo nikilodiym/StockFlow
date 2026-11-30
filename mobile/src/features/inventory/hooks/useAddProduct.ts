@@ -11,15 +11,19 @@ import { ProductService } from '../../products/services/ProductService';
 import type { Product } from '../../products/types/product.types';
 import { useInventory } from './useInventory';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useAuth } from '../../../app/providers/AuthProvider';
+import { ActivityService } from '../../../services/sync/ActivityService';
+import { warehouseId } from '../services/DocumentService';
 
 export type FindSource = 'scan' | 'search';
 
 export function useAddProduct() {
     const db = useSQLiteContext();
     const { products } = useProducts();
-    const { addItem, quantity } = useInventory();
+    const { addItem, quantity, scanDocumentId, savedDocs } = useInventory();
     const { showDialog } = useDialog();
-    const { vibrationOn, soundOn } = useSettings();
+    const { vibrationOn, soundOn, warehouse, serverUrl } = useSettings();
+    const { user } = useAuth();
     const navigation = useNavigation();
     const { requirePermission, reportError } = usePermissions();
 
@@ -83,6 +87,12 @@ export function useAddProduct() {
                 return false;
             }
             const added = await add(product, quantity, product.unit, false);
+            if (added && source === 'scan' && user?.id) {
+                const current = savedDocs.find(doc => doc.id === scanDocumentId);
+                // Statistics must never turn a successfully saved scan into an error.
+                await ActivityService.record(db, serverUrl, user.id, current?.warehouse ?? warehouseId(warehouse))
+                    .catch(error => console.warn('Не вдалося зберегти статистику сканування', error));
+            }
             if (source === 'scan') void ScanFeedbackService.play(added ? 'success' : 'error', { soundOn, vibrationOn });
             return added;
         } catch (error) {
