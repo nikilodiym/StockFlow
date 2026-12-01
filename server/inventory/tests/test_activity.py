@@ -81,3 +81,34 @@ def test_draft_then_post_retry_is_idempotent(client_for, manager, warehouse, mak
         assert row["status"] == "accepted" and row["document_status"] == "posted"
     assert stock_of(product, warehouse) == 7
     assert Document.objects.get(pk=doc_id).movements.count() == 1
+
+
+@pytest.mark.parametrize('actor_name', ['worker', 'manager', 'admin'])
+def test_login_and_scanning_progress_for_every_role(request, client_for, admin, warehouse, make_product, actor_name):
+    from rest_framework.test import APIClient
+    actor = request.getfixturevalue(actor_name)
+    client = APIClient()
+    login = client.post('/api/auth/login/', {'email': actor.email, 'password': 'Sklad-2026!'}, format='json')
+    assert login.status_code == 200
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['access']}")
+    product = make_product()
+    document = client.post('/api/documents/', {'type': 'receipt', 'warehouse': warehouse.pk,
+        'lines': [{'product': product.pk, 'quantity': 14}]}, format='json')
+    assert document.status_code == 201, document.data
+    payload = report(warehouse)
+    payload['pending_count'] = 1
+    payload['events'] = []
+    # Logging in makes the account visible before its first scan.
+    assert client.post('/api/activity/', payload, format='json').status_code == 200
+    row = client_for(admin).get('/api/dashboard/').data['activity']['workers'][0]
+    assert row['id'] == actor.pk and row['online'] and row['scans_today'] == 0
+    for expected in (1, 2, 3):
+        payload['events'] = report(warehouse)['events']
+        assert client.post('/api/activity/', payload, format='json').status_code == 200
+        # A retried upload must not double-count the scan.
+        assert client.post('/api/activity/', payload, format='json').status_code == 200
+        stats = client_for(admin).get('/api/dashboard/').data['activity']
+        assert stats['scans_today'] == stats['workers'][0]['scans_today'] == expected
+        assert sum(row['count'] for row in stats['scan_hours']) == expected
+        assert sum(row['count'] for row in stats['scan_days']) == expected
+        assert stats['workers'][0]['pending_count'] == 1

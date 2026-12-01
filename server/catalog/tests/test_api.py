@@ -47,6 +47,19 @@ class TestProductApi:
     def test_worker_cannot_change_catalog(self, client_for, worker, units):
         assert client_for(worker).post("/api/products/", {"sku": "X", "name": "X"}, format="json").status_code == 403
 
+    def test_admin_creates_and_assigns_a_category_to_a_scanned_product(self, client_for, admin, worker, manager, make_product):
+        client = client_for(admin)
+        product = make_product(barcode='4821234567890')
+        category = client.post('/api/categories/', {'name': 'Матеріали'}, format='json')
+        assert category.status_code == 201, category.data
+        saved = client.patch(f'/api/products/{product.pk}/', {'category_id': category.data['id']}, format='json')
+        assert saved.status_code == 200 and saved.data['category'] == 'Матеріали'
+        lookup = client_for(worker).get('/api/products/by-barcode/?code=4821234567890')
+        assert lookup.data['product']['category_id'] == category.data['id']
+        for user in (worker, manager):
+            assert client_for(user).post('/api/categories/', {'name': 'Заборонено'}, format='json').status_code == 403
+            assert client_for(user).patch(f'/api/products/{product.pk}/', {'category_id': None}, format='json').status_code == 403
+
     def test_new_scanned_product_can_be_found_and_added_to_a_receipt(self, client_for, admin, warehouse, units):
         client = client_for(admin)
         created = client.post('/api/products/', {'sku': 'NEW-SCAN', 'name': 'Новий товар', 'barcode': '4821234567890', 'unit': 'шт'}, format='json')

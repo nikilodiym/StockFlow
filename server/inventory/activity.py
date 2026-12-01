@@ -79,13 +79,13 @@ def activity_summary(warehouse_ids=None):
     today_events = events.filter(scanned_at__date=today)
     by_user = dict(today_events.values("user").annotate(n=Count("pk")).values_list("user", "n"))
     workers = {}
-    # Filter against the role on the reported warehouse, never against an unrelated membership.
-    memberships = set(Membership.objects.filter(role=Membership.WORKER).values_list("user_id", "warehouse_id"))
+    # Every account working in the app is visible, with the same warehouse access rules.
+    memberships = set(Membership.objects.values_list("user_id", "warehouse_id"))
     for report in reports.order_by("-reported_at"):
-        if (report.user_id, report.warehouse_id) not in memberships or report.user.is_staff:
+        if not report.user.is_staff and (report.user_id, report.warehouse_id) not in memberships:
             continue
         row = workers.setdefault(report.user_id, {
-            "id": report.user_id, "name": report.user.get_full_name(),
+            "id": report.user_id, "name": report.user.get_full_name() or report.user.email,
             "warehouse": report.warehouse_id, "warehouse_name": report.warehouse.name,
             "last_seen_at": report.device.last_seen_at,
             "last_sync_at": report.device.last_sync_at,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { initialData } from "./data";
 import { request, getAll, clearSession } from "./api";
 import { roleOf, dateParts } from "./ui";
+import useDashboardActivity from "./useDashboardActivity";
 const emptyData = {
   products: [],
   categories: [],
@@ -74,6 +75,7 @@ export default function useAdmin() {
     [low, setLow] = useState(false),
     [userTab, setUserTab] = useState("accounts");
   const admin = roleOf(user) === "admin";
+  const activityError = useDashboardActivity({ preview, user, warehouse, setData });
   const loadSequence = useRef(0);
   const loadingData = useRef(false);
   const say = useCallback(setToast, []);
@@ -152,7 +154,6 @@ export default function useAdmin() {
       ["conflicts", "/sync/conflicts/"],
       ["batches", "/sync/batches/"],
       ["stocks", "/stock/"],
-      ["dashboard", "/dashboard/" + (warehouse ? "?warehouse=" + warehouse : "")],
       ["health", "/health/"],
       ...(admin
         ? [
@@ -372,6 +373,7 @@ export default function useAdmin() {
     loading,
     setLoading,
     loadError,
+    activityError,
     toast,
     say,
     low,

@@ -11,6 +11,8 @@ type ProductRow = {
     stock: number | null;
     server_id?: number | null;
     units_json?: string | null;
+    category_id?: number | null;
+    category_name?: string | null;
 };
 
 export const ProductModel = {
@@ -32,6 +34,8 @@ export const ProductModel = {
             stock: Number(row.stock ?? 0),
             server_id: row.server_id ?? null,
             units,
+            category_id: row.category_id ?? null,
+            category: row.category_name ?? '',
         };
     },
 
@@ -45,6 +49,8 @@ export const ProductModel = {
             stock: Number(product.stock) || 0,
             server_id: product.id,
             units: (product.packings ?? []).map((p) => ({ name: p.unit_name, factor: Number(p.factor) })),
+            category_id: product.category_id ?? null,
+            category: product.category ?? '',
         };
     },
 };

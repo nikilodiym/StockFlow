@@ -127,6 +127,15 @@ export default function DocumentDetailScreen({ navigation, route }: RootScreenPr
                         <HeaderIconButton label="Друк документа" onPress={() => void printing.print(docId)}>
                             <Icon name="printer" size={20} />
                         </HeaderIconButton>
+                        <HeaderIconButton
+                            label="На головне меню"
+                            onPress={() => navigation.reset({
+                                index: 0,
+                                routes: [{ name: 'Tabs', params: { screen: 'Home' } }],
+                            })}
+                        >
+                            <Icon name="home" size={20} />
+                        </HeaderIconButton>
                         <HeaderIconButton label="Видалити документ" onPress={remove}>
                             <Icon name="trash" size={20} />
                         </HeaderIconButton>

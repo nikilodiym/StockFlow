@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   X,
   Plus,
@@ -49,6 +49,7 @@ export default function AdminModal({ a }) {
     load,
     say,
   } = a;
+  const [newCategoryName, setNewCategoryName] = useState("");
   const dialogRef = useRef(),
     fileRef = useRef(),
     lastFocus = useRef(),
@@ -57,6 +58,7 @@ export default function AdminModal({ a }) {
   const patch = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   useEffect(() => {
     if (!modal) return;
+    setNewCategoryName("");
     lastFocus.current = document.activeElement;
     const before = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -140,6 +142,20 @@ export default function AdminModal({ a }) {
     sync: "Журнал синхронізацій",
     notification: item?.title,
   };
+  async function createProductCategory() {
+    if (loading || !a.admin) return;
+    const name = newCategoryName.trim();
+    if (!name || name.length > 120) { setError("Введіть назву категорії — від 1 до 120 символів."); return; }
+    setError(""); setLoading(true);
+    try {
+      const existing = data.categories.find(category => category.is_active !== false && category.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+      const category = existing || await mutate("categories", null, { name });
+      patch("category_id", category.id);
+      setNewCategoryName("");
+      say(existing ? "Категорію обрано" : "Категорію створено та обрано");
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  }
   async function save(e) {
     e.preventDefault();
     setError("");
@@ -557,16 +573,23 @@ export default function AdminModal({ a }) {
                   </Field>
                   <Field label="Категорія">
                     <Select
+                      label="Категорія"
                       value={form.category_id || ""}
                       onChange={(e) => patch("category_id", e.target.value)}
                     >
                       <option value="">Без категорії</option>
-                      {data.categories.map((c) => (
+                      {data.categories.filter(c => c.is_active !== false).map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
                       ))}
                     </Select>
+                    {a.admin && <div className="category-create">
+                      <input aria-label="Назва нової категорії" placeholder="Нова категорія" maxLength={120}
+                        value={newCategoryName} disabled={loading} onChange={e => setNewCategoryName(e.target.value)}
+                        onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void createProductCategory(); } }} />
+                      <Button icon={Plus} disabled={loading || !newCategoryName.trim()} onClick={() => void createProductCategory()}>Додати</Button>
+                    </div>}
                   </Field>
                   <Field label="Одиниця виміру">
                     <Select

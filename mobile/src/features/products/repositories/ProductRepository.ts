@@ -56,13 +56,13 @@ export const ProductRepository = {
         ]);
         if (existing) {
             await db.runAsync(
-                'UPDATE products SET barcode=?,name=?,unit=?,stock=?,server_id=?,units_json=? WHERE id=?',
-                [p.barcode, p.name, p.unit, p.stock, p.server_id ?? null, JSON.stringify(p.units ?? []), existing.id],
+                'UPDATE products SET barcode=?,name=?,unit=?,stock=?,server_id=?,units_json=?,category_id=?,category_name=? WHERE id=?',
+                [p.barcode, p.name, p.unit, p.stock, p.server_id ?? null, JSON.stringify(p.units ?? []), p.category_id ?? null, p.category ?? '', existing.id],
             );
         } else {
             await db.runAsync(
-                'INSERT INTO products (sku,barcode,name,unit,stock,server_id,units_json) VALUES (?,?,?,?,?,?,?)',
-                [p.sku, p.barcode, p.name, p.unit, p.stock, p.server_id ?? null, JSON.stringify(p.units ?? [])],
+                'INSERT INTO products (sku,barcode,name,unit,stock,server_id,units_json,category_id,category_name) VALUES (?,?,?,?,?,?,?,?,?)',
+                [p.sku, p.barcode, p.name, p.unit, p.stock, p.server_id ?? null, JSON.stringify(p.units ?? []), p.category_id ?? null, p.category ?? ''],
             );
         }
     },

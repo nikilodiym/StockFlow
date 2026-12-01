@@ -15,6 +15,11 @@ import { documentLabel, TYPE_LABEL } from '../../inventory/services/DocumentServ
 import CameraView from '../components/CameraView';
 import QuantityPicker from '../components/QuantityPicker';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
+import { useAuth } from '../../../app/providers/AuthProvider';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useProducts } from '../../products/hooks/useProducts';
+import CategoryPickerSheet from '../../products/components/CategoryPickerSheet';
+import { CategoryService } from '../../products/services/CategoryService';
 
 export default function ScannerScreen({ navigation }: RootScreenProps<'Scanner'>) {
     const s = useAppStyles();
@@ -22,18 +27,22 @@ export default function ScannerScreen({ navigation }: RootScreenProps<'Scanner'>
     const insets = useSafeAreaInsets();
     const { height } = useWindowDimensions();
     const scanner = useBarcodeScanner();
+    const db = useSQLiteContext();
+    const { user } = useAuth();
+    const { reload } = useProducts();
+    const { serverUrl } = useSettings();
+    const [categoryOpen, setCategoryOpen] = useState(false);
     const { soundOn, vibrationOn, onlineMode } = useSettings();
     const {
         scanItems: items,
         scanDocumentId,
         savedDocs,
         docType,
-        quantity,
-        setQuantity,
         changeItemQuantity,
         changeSavedItemQuantity,
+        refreshDocs,
     } = useInventory();
-    const { reportError } = usePermissions();
+    const { reportError, requirePermission } = usePermissions();
     const [torch, setTorch] = useState(false);
     const [manualOpen, setManualOpen] = useState(false);
     const [manual, setManual] = useState('');
@@ -46,10 +55,7 @@ export default function ScannerScreen({ navigation }: RootScreenProps<'Scanner'>
         }
     };
     const changeQuantity = async (next: string) => {
-        if (!lastItem) {
-            setQuantity(next);
-            return;
-        }
+        if (!lastItem) return;
         const delta = Number(next) - lastItem.quantity;
         try {
             if (scanDocumentId) await changeSavedItemQuantity(scanDocumentId, items, lastItem, delta);
@@ -131,10 +137,13 @@ export default function ScannerScreen({ navigation }: RootScreenProps<'Scanner'>
                     </View>
                 </View>
                 <QuantityPicker
-                    value={lastItem ? String(lastItem.quantity) : quantity}
+                    value={lastItem ? String(lastItem.quantity) : '1'}
                     unit={lastItem?.unit || 'шт'}
+                    disabled={!lastItem}
                     onChange={(next) => void changeQuantity(next)}
                 />
+                {lastItem && user?.is_staff && <Button variant="text" icon="folder"
+                    label={`Категорія: ${lastItem.category || 'без категорії'}`} onPress={() => setCategoryOpen(true)} />}
                 <Button
                     icon="check"
                     label={`Готово (${items.length})`}
@@ -168,6 +177,13 @@ export default function ScannerScreen({ navigation }: RootScreenProps<'Scanner'>
                     </>
                 )}
             </ScrollView>
+            <CategoryPickerSheet visible={categoryOpen} selectedId={lastItem?.category_id} onClose={() => setCategoryOpen(false)}
+                onSelect={async (category, access) => {
+                    requirePermission('catalog.create');
+                    if (!lastItem) throw new Error('Спочатку відскануйте товар.');
+                    await CategoryService.assign(db, serverUrl, access, lastItem, category);
+                    await Promise.all([reload(), refreshDocs()]);
+                }} />
         </View>
     );
 }

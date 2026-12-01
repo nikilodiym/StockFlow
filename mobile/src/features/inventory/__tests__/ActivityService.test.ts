@@ -39,3 +39,18 @@ it('retains scans the server did not acknowledge', async () => {
     await ActivityService.report(db, 'http://server/api', 'jwt', 7, 2);
     expect(runAsync).not.toHaveBeenCalled();
 });
+it('notifies the reporter only after a scan is durably recorded', async () => {
+    const listener = jest.fn();
+    const unsubscribe = ActivityService.subscribe(listener);
+    await ActivityService.record(db, 'http://server/api', 7, 2);
+    expect(listener).toHaveBeenCalledWith({ serverUrl: 'http://server/api', userId: 7 });
+    expect(runAsync.mock.invocationCallOrder[0]).toBeLessThan(listener.mock.invocationCallOrder[0]);
+    unsubscribe();
+    await ActivityService.record(db, 'http://server/api', 7, 2);
+    expect(listener).toHaveBeenCalledTimes(1);
+});
+it('preserves the status of an authentication failure for renewal', async () => {
+    jest.mocked(apiRequest).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) } as Response);
+    await expect(ActivityService.report(db, 'http://server/api', 'expired', 7, 2)).rejects.toMatchObject({ status: 401 });
+    expect(runAsync).not.toHaveBeenCalled();
+});

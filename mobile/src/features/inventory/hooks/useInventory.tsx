@@ -18,8 +18,6 @@ type InventoryContextValue = {
     setDocType: (type: DocumentType) => void;
     destination: number | null;
     setDestination: (destination: number | null, documentId?: string) => Promise<void>;
-    quantity: string;
-    setQuantity: (value: string) => void;
     items: DocumentItem[];
     scanItems: DocumentItem[];
     scanDocumentId: string | null;
@@ -52,7 +50,6 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     const { warehouse } = useSettings();
     const [docType, setDocType] = useState<DocumentType>('receipt');
     const [destination, setCurrentDestination] = useState<number | null>(null);
-    const [quantity, setQuantity] = useState('1');
     const [items, setItems] = useState<DocumentItem[]>([]);
     const [targetItems, setTargetItems] = useState<DocumentItem[]>([]);
     const [scanDocumentId, setScanDocumentId] = useState<string | null>(null);
@@ -72,13 +69,17 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         [user, warehouse],
     );
     const refreshDocs = useCallback(async () => {
-        const [docs, count] = await Promise.all([
+        const [docs, count, activeRows, targetRows] = await Promise.all([
             DocumentRepository.list(db),
             DocumentRepository.outboxCount(db),
+            DocumentRepository.getLines(db),
+            scanDocumentId ? DocumentRepository.getLines(db, scanDocumentId) : Promise.resolve([]),
         ]);
         setSavedDocs(docs);
         setOutboxCount(count);
-    }, [db]);
+        setItems(activeRows);
+        setTargetItems(targetRows);
+    }, [db, scanDocumentId]);
     useEffect(() => {
         let active = true;
         void Promise.all([DocumentRepository.getLines(db), refreshDocs()])
@@ -303,8 +304,6 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
             setDocType,
             destination,
             setDestination,
-            quantity,
-            setQuantity,
             items,
             scanItems: scanDocumentId ? targetItems : items,
             scanDocumentId,
@@ -329,7 +328,6 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
             docType,
             destination,
             setDestination,
-            quantity,
             items,
             targetItems,
             scanDocumentId,

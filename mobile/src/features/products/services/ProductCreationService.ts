@@ -10,6 +10,7 @@ export function validateProductDraft(draft: ProductDraft): ProductDraft {
         name: draft.name.trim(),
         barcode: draft.barcode.trim(),
         unit: draft.unit.trim(),
+        ...(draft.category_id !== undefined ? { category_id: draft.category_id } : {}),
     };
     if (!value.name) throw new Error('Введіть назву товару.');
     if (!value.sku) throw new Error('Введіть SKU товару.');

@@ -170,6 +170,7 @@ export default function Dashboard({ a, reports = false }) {
     );
   return (
     <>
+      {a.activityError && <div className="load-error" role="status">{a.activityError}</div>}
       {reports && (
         <div className="toolbar">
           <small>
@@ -241,6 +242,7 @@ export default function Dashboard({ a, reports = false }) {
                     : `${active.filter(u => u.online).length} онлайн`}
                 </small>
               </div>
+              <div className="dashboard-list-body" role="region" aria-label="Активні комірники" tabIndex={0}>
               {active.length ? (
                 active.map((u, i) => (
                   <div className="worker-row" key={u.id}>
@@ -277,8 +279,9 @@ export default function Dashboard({ a, reports = false }) {
                   </div>
                 ))
               ) : (
-                <Empty>{activity ? "Комірники ще не надсилали звітів. Відкрийте оновлений застосунок в онлайн-режимі." : "Не вдалося завантажити активність комірників."}</Empty>
+                <Empty>{activity ? "Активності ще немає. Увійдіть у застосунок — за наявності з’єднання статистика оновиться автоматично." : "Не вдалося завантажити активність комірників."}</Empty>
               )}
+              </div>
             </section>
             <section className="panel sync-panel">
               <div className="list-heading">
@@ -287,7 +290,9 @@ export default function Dashboard({ a, reports = false }) {
                   Усі
                 </button>
               </div>
-              <Events a={a} />
+              <div className="dashboard-list-body" role="region" aria-label="Журнал останніх синхронізацій" tabIndex={0}>
+                <Events a={a} />
+              </div>
             </section>
           </>
         ) : (

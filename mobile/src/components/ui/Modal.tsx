@@ -27,18 +27,25 @@ export default function Modal({ dialog, onClose, onAction }: Props) {
         dialog.kind === 'error' ? 'warning' : dialog.kind === 'success' ? 'check' : sheet ? 'folder' : 'warning';
 
     return (
-        <View style={s.modalRoot}>
-            <Pressable style={s.modalScrim} onPress={onClose} />
+        <View style={[s.modalRoot, sheet && { padding: 0, justifyContent: 'flex-end' }]}>
+            <Pressable accessibilityLabel="Закрити вікно" style={s.modalScrim} onPress={onClose} />
             <View
+                accessibilityViewIsModal
+                onAccessibilityEscape={onClose}
                 style={[
                     s.dialogCard,
                     sheet && s.dialogSheet,
-                    { padding: 0, maxHeight: height - insets.top - insets.bottom - 32 },
+                    { padding: 0, maxHeight: Math.max(1, height - insets.top - (sheet ? 12 : insets.bottom + 32)) },
                 ]}
             >
                 <ScrollView
                     style={{ flexGrow: 0, flexShrink: 1 }}
-                    contentContainerStyle={{ padding: s.dialogCard.padding }}
+                    contentContainerStyle={{
+                        paddingTop: s.dialogCard.padding,
+                        paddingLeft: Number(s.dialogCard.padding) + (sheet ? insets.left : 0),
+                        paddingRight: Number(s.dialogCard.padding) + (sheet ? insets.right : 0),
+                        paddingBottom: Number(s.dialogCard.padding) + (sheet ? insets.bottom : 0),
+                    }}
                     keyboardShouldPersistTaps="handled"
                 >
                     {!permission && <View style={s.dialogHandle} />}
@@ -60,7 +67,7 @@ export default function Modal({ dialog, onClose, onAction }: Props) {
                             />
                         </View>
                         {!permission && (
-                            <Pressable style={s.dialogClose} onPress={onClose}>
+                            <Pressable accessibilityRole="button" accessibilityLabel="Закрити" hitSlop={8} style={s.dialogClose} onPress={onClose}>
                                 <Icon name="close" size={18} color={colors.closeIcon} />
                             </Pressable>
                         )}
@@ -80,6 +87,7 @@ export default function Modal({ dialog, onClose, onAction }: Props) {
                         {dialog.actions.map((action, index) => (
                             <Pressable
                                 key={action.label + index}
+                                accessibilityRole="button"
                                 style={[
                                     s.dialogAction,
                                     action.tone === 'primary' && s.dialogPrimary,
