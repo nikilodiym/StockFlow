@@ -1,18 +1,37 @@
 /** "Новий товар" / "Редагувати товар": name, SKU, minimum, category, unit, barcodes. */
 import { Plus, X } from "lucide-react";
+import { useState } from "react";
 import FormFooter, { saveLabel } from "../../../app/modals/FormFooter";
 import useFormField from "../../../app/modals/useFormField";
-import useModalAction from "../../../app/modals/useModalAction";
+import useModalAction, { KEEP_OPEN } from "../../../app/modals/useModalAction";
 import { useAdmin } from "../../../app/state/AdminProvider";
 import { Button, Field, Select } from "../../../shared/ui";
 import { syncProductBarcodes } from "../api";
 import { BARCODE_PATTERN } from "../model";
 
 export default function ProductModal() {
-  const { modal, form, setForm, setError, data, preview, mutate, load, say } = useAdmin();
+  const { modal, form, setForm, setError, data, preview, mutate, load, say, admin, loading } = useAdmin();
+  const [newCategoryName, setNewCategoryName] = useState("");
   const patch = useFormField();
   const run = useModalAction();
   const item = modal.item;
+
+  const createProductCategory = () => {
+    if (loading || !admin) return;
+    return run(async () => {
+      const name = newCategoryName.trim();
+      if (!name || name.length > 120)
+        throw new Error("Введіть назву категорії — від 1 до 120 символів.");
+      const existing = data.categories.find(category =>
+        category.is_active !== false && category.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+      );
+      const category = existing || await mutate("categories", null, { name });
+      patch("category_id", category.id);
+      setNewCategoryName("");
+      say(existing ? "Категорію обрано" : "Категорію створено та обрано");
+      return KEEP_OPEN;
+    });
+  };
 
   const save = (e) => {
     e.preventDefault();
@@ -114,14 +133,33 @@ export default function ProductModal() {
           />
         </Field>
         <Field label="Категорія">
-          <Select value={form.category_id || ""} onChange={(e) => patch("category_id", e.target.value)}>
+          <Select label="Категорія" value={form.category_id || ""} onChange={(e) => patch("category_id", e.target.value)}>
             <option value="">Без категорії</option>
-            {data.categories.map((c) => (
+            {data.categories.filter(c => c.is_active !== false).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </Select>
+          {admin && <div className="category-create">
+            <input
+              aria-label="Назва нової категорії"
+              placeholder="Нова категорія"
+              maxLength={120}
+              value={newCategoryName}
+              disabled={loading}
+              onChange={e => setNewCategoryName(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void createProductCategory();
+                }
+              }}
+            />
+            <Button icon={Plus} disabled={loading || !newCategoryName.trim()} onClick={() => void createProductCategory()}>
+              Додати
+            </Button>
+          </div>}
         </Field>
         <Field label="Одиниця виміру">
           <Select value={form.unit || ""} onChange={(e) => patch("unit", e.target.value)}>

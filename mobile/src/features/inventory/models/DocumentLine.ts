@@ -13,6 +13,8 @@ type LineRow = {
     quantity: number;
     line_id: number;
     server_id?: number | null;
+    category_id?: number | null;
+    category_name?: string | null;
 };
 
 export const DocumentLineModel = {
@@ -21,6 +23,7 @@ export const DocumentLineModel = {
     /** SELECT used for both the current and saved documents. */
     selectSql: `SELECT products.id AS id, products.sku AS sku, products.barcode AS barcode, products.name AS name,
                        products.stock AS stock, products.server_id AS server_id,
+                       products.category_id AS category_id, products.category_name AS category_name,
                        lines.unit AS unit, lines.quantity AS quantity, lines.id AS line_id
                 FROM lines LEFT JOIN products ON products.id = lines.product_id
                 WHERE lines.document_id = ? ORDER BY lines.id`,

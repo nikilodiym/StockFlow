@@ -7,10 +7,12 @@ import { clearSession, getAll, request } from "../../shared/api/client";
 import { SINGLE_RESOURCES, emptyData, resourcesFor } from "../../shared/api/resources";
 import { syncEvents } from "../../features/sync/model";
 import { markConflicts } from "../../features/documents/model";
+import useDashboardActivity from "../../features/dashboard/hooks/useDashboardActivity";
 import { previewData, savePreviewData } from "./preview";
 
 export default function useAdminData({ preview, user, setUser, admin, warehouse }) {
   const [data, setData] = useState(() => (preview ? previewData() : emptyData));
+  const activityError = useDashboardActivity({ preview, user, warehouse, setData });
   const [loading, setLoading] = useState(false),
     [loadError, setLoadError] = useState("");
   const loadSequence = useRef(0);
@@ -92,5 +94,5 @@ export default function useAdminData({ preview, user, setUser, admin, warehouse 
 
   const reset = () => setData(emptyData);
 
-  return { data, setData, load, loading, setLoading, loadError, mutate, reset };
+  return { data, setData, load, loading, setLoading, loadError, activityError, mutate, reset };
 }

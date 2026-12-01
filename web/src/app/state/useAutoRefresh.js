@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 /**
- * Keeps statuses and the dashboard fresh: a quiet reload every 15 seconds while the tab is
+ * Keeps collections and document statuses fresh: a quiet reload every 15 seconds while the tab is
  * visible, and when the user comes back to it. Paused while a dialog is open.
  */
 export default function useAutoRefresh({ load, preview, user, paused }) {

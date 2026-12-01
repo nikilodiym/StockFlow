@@ -24,6 +24,8 @@ export const MIGRATIONS: Migration[] = [
         id TEXT PRIMARY KEY, server_url TEXT NOT NULL, user_id INTEGER NOT NULL,
         warehouse INTEGER NOT NULL, scanned_at TEXT NOT NULL
     )`) },
+    { version: 6, up: (db) => db.execAsync(`ALTER TABLE products ADD COLUMN category_id INTEGER;
+        ALTER TABLE products ADD COLUMN category_name TEXT;`) },
 ];
 
 export const LATEST_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

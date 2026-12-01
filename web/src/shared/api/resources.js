@@ -3,7 +3,7 @@
  * One place to change an endpoint instead of searching through components.
  * Lists are read page by page; SINGLE_RESOURCES are one object each.
  */
-export const SINGLE_RESOURCES = ["dashboard", "health"];
+export const SINGLE_RESOURCES = ["health"];
 
 export function resourcesFor({ admin, warehouse }) {
   return [
@@ -19,7 +19,6 @@ export function resourcesFor({ admin, warehouse }) {
     ["conflicts", "/sync/conflicts/"],
     ["batches", "/sync/batches/"],
     ["stocks", "/stock/"],
-    ["dashboard", "/dashboard/" + (warehouse ? "?warehouse=" + warehouse : "")],
     ["health", "/health/"],
     ...(admin
       ? [

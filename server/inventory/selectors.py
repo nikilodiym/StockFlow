@@ -65,11 +65,7 @@ def scans_by_hour(warehouse_ids=None, day=None, user=None):
 
 
 def activity_summary(warehouse_ids=None):
-    """
-    Phone activity for the dashboard: camera scans today / for 7 days (per hour and per day),
-    documents queued on phones and workers with their last report. Only reports on a warehouse
-    where the person is a worker count (managers and admins testing the app are skipped).
-    """
+    """Phone scans, queues and presence for every role, scoped to warehouse access."""
     now = timezone.now()
     today = timezone.localdate(now)
     start = today - timedelta(days=6)
@@ -83,15 +79,15 @@ def activity_summary(warehouse_ids=None):
     today_events = events.filter(scanned_at__date=today)
     by_user = dict(today_events.values("user").annotate(n=Count("pk")).values_list("user", "n"))
     workers = {}
-    # Filter against the role on the reported warehouse, never against an unrelated membership.
-    memberships = set(Membership.objects.filter(role=Membership.WORKER).values_list("user_id", "warehouse_id"))
+    # Membership must match the reported warehouse; staff can work in any warehouse.
+    memberships = set(Membership.objects.values_list("user_id", "warehouse_id"))
     online_after = now - timedelta(minutes=settings.ACTIVE_DEVICE_MINUTES)
     for report in reports.order_by("-reported_at"):
-        if (report.user_id, report.warehouse_id) not in memberships or report.user.is_staff:
+        if not report.user.is_staff and (report.user_id, report.warehouse_id) not in memberships:
             continue
         device = report.device
         row = workers.setdefault(report.user_id, {
-            "id": report.user_id, "name": report.user.get_full_name(),
+            "id": report.user_id, "name": report.user.get_full_name() or report.user.email,
             "warehouse": report.warehouse_id, "warehouse_name": report.warehouse.name,
             "last_seen_at": device.last_seen_at, "last_sync_at": device.last_sync_at,
             "pending_count": 0, "scans_today": by_user.get(report.user_id, 0), "online": False,

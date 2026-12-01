@@ -1,6 +1,5 @@
 /** Sync state for the whole app: manual sync, auto-sync, notification read flag. */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useInventory } from '../../features/inventory/hooks/useInventory';
 import { useProducts } from '../../features/products/hooks/useProducts';
@@ -10,7 +9,7 @@ import { useAuth } from './AuthProvider';
 import { useDialog } from './DialogProvider';
 import { useSettings } from './SettingsProvider';
 import { usePermissions } from '../../hooks/usePermissions';
-import { ActivityService } from '../../services/sync/ActivityService';
+import { useActivityReporting } from '../../hooks/useActivityReporting';
 import { warehouseId } from '../../features/inventory/services/DocumentService';
 
 type SyncContextValue = {
@@ -106,22 +105,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     // Sync as soon as the network becomes available, then every N minutes.
     const syncRef = useRef(sync);
     syncRef.current = sync;
-    useEffect(() => {
-        if (!isAuthenticated || !user?.id || !online || !onlineMode) return;
-        let active = true;
-        let reporting = false;
-        const report = async () => {
-            if (!active || reporting || AppState.currentState !== 'active') return;
-            reporting = true;
-            try { await ActivityService.report(db, serverUrl, token, user.id!, warehouseId(warehouse)); }
-            catch { /* Offline reports stay in SQLite and retry on the next foreground heartbeat. */ }
-            finally { reporting = false; }
-        };
-        void report();
-        const timer = setInterval(() => void report(), 30000);
-        const listener = AppState.addEventListener('change', state => { if (state === 'active') void report(); });
-        return () => { active = false; clearInterval(timer); listener.remove(); };
-    }, [db, serverUrl, token, user?.id, isAuthenticated, online, onlineMode, warehouse]);
+    useActivityReporting({ db, serverUrl, token, user, isAuthenticated, online,
+        warehouse: warehouseId(warehouse), refreshToken });
     useEffect(() => {
         if (autoSync && onlineMode && online && token) void syncRef.current(false);
     }, [onlineMode, online, token, autoSync]);

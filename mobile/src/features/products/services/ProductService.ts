@@ -30,6 +30,7 @@ export function parseProductsCsv(text: string): ProductCsvRow[] {
     for (const line of lines.slice(1)) {
         const [sku, barcode, name, unit, stockText] = line.split(',').map((cell) => cell.trim().replace(/^"|"$/g, ''));
         if (!sku || !name) continue;
+        if (/^\d+$/.test(unit)) throw new Error('У колонці Unit має бути одиниця виміру (шт, кг, упак), а не число. Перевірте порядок колонок CSV.');
         rows.push({
             sku,
             barcode: barcode || '',

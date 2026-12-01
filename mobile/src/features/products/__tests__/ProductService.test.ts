@@ -41,6 +41,9 @@ describe('barcode lookup', () => {
 });
 
 describe('CSV', () => {
+    it('rejects a quantity placed in the unit column', () => {
+        expect(() => parseProductsCsv('SKU,Barcode,Name,Unit,Stock\nA,123,Товар,5,20')).toThrow('колонці Unit');
+    });
     it('parses rows, skips header and rows without SKU or name', () => {
         const rows = parseProductsCsv(
             'SKU,Barcode,Name,Unit,Stock\nA-1,111,"Товар",кг,2.5\n,222,Без SKU,шт,1\nB-2,,Без коду,,\n',

@@ -20,7 +20,7 @@ export type FindSource = 'scan' | 'search';
 export function useAddProduct() {
     const db = useSQLiteContext();
     const { products } = useProducts();
-    const { addItem, quantity, scanDocumentId, savedDocs } = useInventory();
+    const { addItem, scanDocumentId, savedDocs } = useInventory();
     const { showDialog } = useDialog();
     const { vibrationOn, soundOn, warehouse, serverUrl } = useSettings();
     const { user } = useAuth();
@@ -29,7 +29,7 @@ export function useAddProduct() {
 
     const add = async (
         product: Product,
-        amountText: string = quantity,
+        amountText: string = '1',
         unit: string = product.unit,
         feedback = true,
     ): Promise<boolean> => {
@@ -86,7 +86,8 @@ export function useAddProduct() {
                 }
                 return false;
             }
-            const added = await add(product, quantity, product.unit, false);
+            // Each scan represents one unit; document totals must not become the next scan's amount.
+            const added = await add(product, '1', product.unit, false);
             if (added && source === 'scan' && user?.id) {
                 const current = savedDocs.find(doc => doc.id === scanDocumentId);
                 // Statistics must never turn a successfully saved scan into an error.

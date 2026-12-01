@@ -14,6 +14,8 @@ import type { RootScreenProps } from '../../../app/navigation/types';
 import { useProducts } from '../hooks/useProducts';
 import { ProductCreationService } from '../services/ProductCreationService';
 import BarcodeCaptureSheet from '../components/BarcodeCaptureSheet';
+import CategoryPickerSheet from '../components/CategoryPickerSheet';
+import type { Category } from '../types/product.types';
 
 export default function CreateProductScreen({ navigation, route }: RootScreenProps<'CreateProduct'>) {
     const s = useResponsiveStyles(baseStyles);
@@ -30,13 +32,15 @@ export default function CreateProductScreen({ navigation, route }: RootScreenPro
         [unit, setUnit] = useState('шт');
     const [capture, setCapture] = useState(false),
         [saving, setSaving] = useState(false);
+    const [category, setCategory] = useState<Category | null>(null);
+    const [categoryOpen, setCategoryOpen] = useState(false);
     const save = async () => {
         if (saving) return;
         try {
             requirePermission('catalog.create');
             setSaving(true);
             const access = (await refreshToken()) ?? token;
-            const product = await ProductCreationService.create(db, serverUrl, access, { name, sku, barcode, unit });
+            const product = await ProductCreationService.create(db, serverUrl, access, { name, sku, barcode, unit, category_id: category?.id ?? null });
             await reload();
             showDialog(
                 'Товар додано',
@@ -99,6 +103,7 @@ export default function CreateProductScreen({ navigation, route }: RootScreenPro
                                 }
                             }}
                         />
+                        <Button variant="secondary" icon="folder" label={`Категорія: ${category?.name ?? 'без категорії'}`} onPress={() => setCategoryOpen(true)} />
                         <Text style={s.label}>Одиниця виміру</Text>
                         <View style={s.units}>
                             {['шт', 'кг', 'упак', 'л'].map((v) => (
@@ -126,6 +131,7 @@ export default function CreateProductScreen({ navigation, route }: RootScreenPro
                 </ScrollView>
             </KeyboardAvoidingView>
             <BarcodeCaptureSheet visible={capture} onClose={() => setCapture(false)} onCapture={setBarcode} />
+            <CategoryPickerSheet visible={categoryOpen} selectedId={category?.id} onSelect={setCategory} onClose={() => setCategoryOpen(false)} />
         </ScreenContainer>
     );
 }

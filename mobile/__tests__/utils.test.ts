@@ -52,8 +52,8 @@ describe('server address', () => {
 
 describe('migrations', () => {
     it('runs only missing versions, in order', () => {
-        expect(pendingMigrations(0).map((m) => m.version)).toEqual([1, 2, 3, 4, 5]);
-        expect(pendingMigrations(1).map((m) => m.version)).toEqual([2, 3, 4, 5]);
+        expect(pendingMigrations(0).map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6]);
+        expect(pendingMigrations(1).map((m) => m.version)).toEqual([2, 3, 4, 5, 6]);
         expect(pendingMigrations(LATEST_VERSION)).toEqual([]);
     });
 });

@@ -87,7 +87,7 @@ test('migrations preserve documents and queued payloads from version 2', async (
         "INSERT INTO outbox(id,payload,created_at) VALUES ('old','saved-payload','2026-11-08')",
     );
     await load('src/database/migrations').runMigrations(db);
-    assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version, 4);
+    assert.equal((await db.getFirstAsync('PRAGMA user_version')).user_version, 6);
     assert.equal(
         (await db.getFirstAsync("SELECT payload FROM outbox WHERE id='old'")).payload,
         'saved-payload',

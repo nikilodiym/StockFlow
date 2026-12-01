@@ -3,15 +3,17 @@ import { Pressable, Text, View } from 'react-native';
 import { useAppStyles } from '../../../constants/styles';
 import { QUANTITY_STEPS, stepQuantity } from '../services/BarcodeService';
 
-/** Quantity added per scan with −1 / +1 / +10. */
+/** Edit the scanned product's document total with −1 / +1 / +10. */
 export default function QuantityPicker({
     value,
     unit,
     onChange,
+    disabled = false,
 }: {
     value: string;
     unit: string;
     onChange: (value: string) => void;
+    disabled?: boolean;
 }) {
     const s = useAppStyles();
 
@@ -27,7 +29,11 @@ export default function QuantityPicker({
                 {QUANTITY_STEPS.map((step) => (
                     <Pressable
                         key={step}
-                        style={[s.quantityChoice, step === '+1' && s.quantitySelected]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Змінити кількість ${step}`}
+                        accessibilityState={{ disabled }}
+                        disabled={disabled}
+                        style={[s.quantityChoice, step === '+1' && s.quantitySelected, disabled && s.buttonDisabled]}
                         onPress={() => onChange(stepQuantity(value, step))}
                     >
                         <Text style={s.quantityChoiceText}>{step}</Text>
