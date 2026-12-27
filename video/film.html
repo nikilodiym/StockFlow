@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><title>WareGo — розробка</title>
+<style>
+@font-face{font-family:Manrope;src:url(assets/Manrope.ttf);font-weight:200 800}
+@font-face{font-family:JB;src:url(assets/JBMono.ttf);font-weight:100 800}
+:root{--g:#187B5A;--y:#EECA1E;--mint:#D9F4E0;--ink:#111;--mut:#5F6875;--blue:#DBE8F7;--blueI:#2E6CA8;--red:#F9DFE1;--redI:#B3202E;--sand:#FDF1CB;--sandI:#8A5E00}
+*{font-variant-ligatures:none;box-sizing:border-box;margin:0;padding:0}
+body{width:1920px;height:1080px;overflow:hidden;background:#F3F3EE;font-family:Manrope,sans-serif;color:var(--ink);position:relative}
+#bg{position:absolute;inset:0}
+.scene{position:absolute;inset:0;display:none}
+.head{position:absolute;left:42px;top:36px;width:1838px;height:99px;background:#fff;border-radius:22px;box-shadow:0 2px 8px #0001;display:flex;align-items:center;padding:0 34px;justify-content:space-between}
+.head h1{font-size:48px;font-weight:700;color:var(--g);letter-spacing:-.5px}
+.brand{display:flex;align-items:center;gap:13px;font-size:36px;font-weight:700;color:var(--g)}.brand img{height:42px}
+.body{position:absolute;left:42px;top:146px;width:1838px;height:900px;background:#fff;border-radius:22px;box-shadow:0 2px 8px #0001;overflow:hidden}
+.body.m{background:var(--mint)}
+.abs{position:absolute}
+#cap{position:absolute;left:50%;bottom:31px;transform:translateX(-50%);background:var(--g);color:#fff;border-radius:14px;font:700 40px/48px Manrope;padding:10px 20px 12px;text-align:center;white-space:pre;display:none}
+.card{position:absolute;background:#fff;border-radius:22px;padding:28px 30px;box-shadow:0 4px 18px #0b4d3614}
+.card.o{border:2px solid #E6E9E7;box-shadow:none}
+.k{font-size:23px;font-weight:600;color:var(--mut)}.t{font-size:33px;font-weight:700}
+.chip{display:inline-block;border-radius:10px;padding:6px 14px;font-size:22px;font-weight:700;background:var(--mint);color:var(--g)}
+.chip.y{background:var(--y);color:#111}.chip.b{background:var(--blue);color:var(--blueI)}.chip.s{background:var(--sand);color:var(--sandI)}.chip.r{background:var(--red);color:var(--redI)}
+.ide{position:absolute;background:#1B211F;border-radius:18px;overflow:hidden;box-shadow:0 14px 40px #0b4d3638;color:#DCE6E1;font-family:JB}
+.ide .bar{height:52px;background:#262E2B;display:flex;align-items:center;padding:0 20px;gap:10px;font-size:20px;color:#A8B7B0}
+.dot{width:14px;height:14px;border-radius:50%}
+.ide pre{font:500 22px/33px JB;padding:20px 24px;white-space:pre}
+.ide .tree{position:absolute;left:0;top:52px;bottom:0;width:300px;background:#212825;font-size:20px;line-height:34px;padding:16px 18px;white-space:pre;color:#A8B7B0}
+.kw{color:#F2CF45}.st{color:#8FD9A8}.cm{color:#75857D}.fn{color:#8CC4F2}.nu{color:#F2A97E}
+.phone{position:absolute;background:#101413;border-radius:34px;padding:12px;box-shadow:0 18px 44px #0b4d3640}.phone img{display:block;width:100%;height:100%;border-radius:23px}
+.shot{position:absolute;border-radius:16px;overflow:hidden;box-shadow:0 14px 40px #0b4d3633;background:#fff}
+.tb{position:absolute;background:#fff;border:2px solid;border-radius:12px;font-size:19px;font-weight:600;overflow:hidden}
+.tb b{display:block;padding:7px 14px;font:700 20px JB}.tb span{display:block;padding:3px 14px;font:500 17px/23px JB;color:#4b5752}
+table{border-collapse:collapse;width:100%;font-size:29px}th{font-size:21px;color:var(--mut);text-align:left;font-weight:600;padding:10px 16px;border-bottom:2px solid #E6E9E7}td{padding:22px 16px;border-bottom:1.5px solid #EEF0EF;font-weight:600}
+svg{position:absolute;left:0;top:0;overflow:visible}
+</style></head><body>
+<svg id="bg" width="1920" height="1080"><defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M1 1l7 4-7 4" fill="none" stroke="context-stroke" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><g opacity=".55"><path d="M1330 0h590v620L1330 0z" fill="#E1ECDF"/><path d="M1540 0l380 410V110L1810 0z" fill="#FBF3D3"/><path d="M0 760l320 320H0z" fill="#E1ECDF"/><path d="M0 900l180 180H60L0 1020z" fill="#FBF3D3"/><path d="M620 1080l170-150 170 150z" fill="#E1ECDF"/><path d="M1920 700l-380 380h380z" fill="#E1ECDF"/></g></svg>
+<div id="stage"></div><div id="cap"></div>
+<script>
+const LOGO='<img src="assets/logo.svg">';
+const head=t=>`<div class="head"><h1>${t}</h1><div class="brand">${LOGO}WareGo</div></div>`;
+// a(delay, html, style, kind): element that appears `delay` seconds after its scene starts
+const a=(d,html,style='',cls='',kind='up')=>`<div class="abs ${cls}" data-d="${d}" data-k="${kind}" style="${style}">${html}</div>`;
+const line=(d,p,o={})=>`<path data-d="${d}" data-k="draw" d="${p}" fill="none" stroke="${o.c||'#5F6875'}" stroke-width="${o.w||3}" ${o.dash?`stroke-dasharray="10 9" data-dash="1"`:''} stroke-linejoin="round" stroke-linecap="round" ${o.a===0?'':'marker-end="url(#ar)"'}/>`;
+const svg=c=>`<svg width="1838" height="900">${c}</svg>`;
+const hl=(s,lang)=>{const kws=lang==='py'?'def|for|in|if|elif|else|raise|return|not|and|or|class|with|import|from':'export|const|async|await|return|if|let|import|from|function|try|catch|new|void';
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(new RegExp(`(#.*|//.*)|("[^"\\n]*"|'[^'\\n]*')|\\b(${kws})\\b|\\b(\\w+)(?=\\()|\\b(\\d+)\\b`,'g'),(m,c,q,k,f,n)=>c?`<i class="cm" style="font-style:normal">${m}</i>`:q?`<i class="st" style="font-style:normal">${m}</i>`:k?`<i class="kw" style="font-style:normal">${m}</i>`:f?`<i class="fn" style="font-style:normal">${m}</i>`:`<i class="nu" style="font-style:normal">${m}</i>`)};
+const ide=(file,code,lang,o)=>`<div class="ide" data-d="${o.d??0}" data-k="up" style="left:${o.x}px;top:${o.y}px;width:${o.w}px;height:${o.h}px"><div class="bar"><i class="dot" style="background:#EE6A5F"></i><i class="dot" style="background:#F5BD4F"></i><i class="dot" style="background:#61C454"></i><span style="margin-left:14px">${file}</span></div>${o.tree?`<div class="tree">${o.tree}</div>`:''}<pre style="${o.tree?'margin-left:300px;':''}${o.fs?`font-size:${o.fs}px;line-height:${o.fs*1.5}px`:''}" data-type="${o.from??.6}" data-cps="${o.cps||60}">${hl(code,lang)}</pre></div>`;
+const phone=(id,x,y,h)=>`<div class="phone" data-d="0" data-k="up" style="left:${x}px;top:${y}px;height:${h}px;width:${Math.round((h-24)*.45+24)}px"><img data-clip="${id}"></div>`;
+
+const TABLES={ // [x,y,color,name,fields]
+ users:[40,60,'g','users','id · email · is_staff'],memberships:[40,250,'g','memberships','user · warehouse · role'],devices:[40,440,'g','devices','user · last_seen_at'],
+ warehouses:[400,250,'y','warehouses','id · code · name'],stock:[400,60,'y','stock','product · quantity'],
+ documents:[790,250,'b','documents','type · status · version'],document_lines:[790,440,'b','document_lines','document · product · qty'],
+ stock_movements:[790,60,'b','stock_movements','delta · balance_after'],
+ products:[1190,250,'y','products','sku · name · min_stock'],barcodes:[1190,60,'y','barcodes','product · code'],product_units:[1190,440,'y','product_units','product · unit · factor'],
+ categories:[1540,60,'y','categories','name'],units:[1540,440,'y','units','code · name'],import_jobs:[1540,250,'y','import_jobs','file · status'],
+ sync_batches:[400,630,'r','sync_batches','batch · device · status'],sync_conflicts:[790,630,'r','sync_conflicts','local_data · server_data'],
+ notifications:[40,630,'r','notifications','user · type'],scan_events:[1190,630,'r','scan events','user · scanned_at'],worker_activity:[1540,630,'r','worker activity','pending_count']};
+const COL={g:['#187B5A','#D9F4E0'],y:['#C9A400','#FBEFB4'],b:['#2E6CA8','#DBE8F7'],r:['#B3202E','#F9DFE1']};
+const tb=()=>Object.values(TABLES).map(([x,y,c,n,f],i)=>`<div class="tb" data-d="${.3+i*.13}" data-k="up" style="left:${x}px;top:${y}px;width:${x>1500?262:300}px;height:98px;border-color:${COL[c][0]}"><b style="background:${COL[c][1]};color:${COL[c][0]}">${n}</b><span style="padding-top:12px">${f}</span></div>`).join('');
+
+const LAYERS=[['views.py','приймає запит і повертає відповідь','b'],['serializers.py','перевіряє вхідні дані','s'],['services.py','бізнес-правила й усі зміни',''],['selectors.py','запити на читання',''],['models.py','таблиці бази даних','y']];
+
+const POST=`@transaction.atomic
+def post_document(document, user):
+    doc = Document.objects.select_for_update().get(pk=document.pk)
+    if doc.status != Document.DRAFT:
+        raise DocumentError("Проводити можна лише чернетку")
+
+    for line in lines:
+        stock = _locked_stock(doc.warehouse_id, line.product_id)
+        if doc.type == Document.RECEIPT:
+            delta = line.quantity
+        elif doc.type in (Document.WRITEOFF, Document.TRANSFER):
+            delta = -line.quantity
+        else:  # inventory
+            delta = line.quantity - stock.quantity
+        if delta:
+            _move(stock, delta, line, doc, user, doc.type)
+
+    doc.status = Document.POSTED
+    doc.save()
+    return doc`;
+const ADD=`export function useAddProduct() {
+  const db = useSQLiteContext();
+  const { products } = useProducts();
+  const { addItem } = useInventory();
+
+  const find = async (term, source) => {
+    const value = term.trim();
+    const product = source === 'scan'
+      ? await ProductService.findByBarcode(db, products, value)
+      : await ProductService.find(db, products, value);
+
+    const added = await add(product, '1', product.unit);
+    if (added && source === 'scan')
+      await ActivityService.record(db, serverUrl, user.id, …);
+
+    return added;
+  };
+  return { add, find };
+}`;
+const SYNC=`export const SyncService = {
+  async run(db, serverUrl, token) {
+    await PullService.pull(db, serverUrl, token);
+    const push = await PushService.push(db, serverUrl, token);
+    return { push, pulled: await PullService.pull(db, …) };
+  },
+};`;
+const TREE=`mobile/src
+├─ app
+├─ components
+├─ database
+├─ services
+└─ features
+   ├─ auth
+   ├─ files
+   ├─ home
+   ├─ <span style="color:#F2CF45">inventory</span>
+   ├─ notifications
+   ├─ products
+   ├─ profile
+   ├─ scanner
+   └─ settings`;
+const box=(x,y,w,h,c,t,s)=>`left:${x}px;top:${y}px;width:${w}px;height:${h}px;border:2.5px solid ${COL[c][0]};background:${COL[c][1]};border-radius:18px;padding:20px 24px`;
+const node=(d,x,y,w,h,c,t,s)=>a(d,`<div class="t" style="color:${c==='y'?'#111':COL[c][0]};font-size:32px">${t}</div><div style="font-size:23px;font-weight:600;margin-top:8px;line-height:32px;color:#3b4641">${s}</div>`,box(x,y,w,h,c));
+const MOV=[['Рушники паперові 2 шт','+1','35','08.11 13:38'],['Вода мінеральна 1.5 л','+3','133','08.11 13:37'],['Вода мінеральна 1.5 л','+2','130','03.11 18:07'],['Рушники паперові 2 шт','+34','34','03.11 18:03'],['Цукор','+35,5','35,5','03.11 18:03']];
+const count=(d,n,x,label,c)=>a(d,`<div style="font-size:120px;font-weight:800;color:var(--g);line-height:130px" data-count="${n}" data-cd="${d}">0</div><div class="t">${label}</div><div class="k" style="margin-top:8px">${c}</div>`,`left:${x}px;top:64px;width:520px;height:300px`,'card o');
+
+const S=[ // [start, end, html]
+[0,3.6,`<div class="abs" style="inset:0;background:#fff"></div>`+a(.2,`<div class="brand" style="font-size:150px;gap:44px">${LOGO.replace('>',' style="height:176px">')}WareGo</div>`,'left:0;width:1920px;top:400px;display:flex;justify-content:center')+a(1.1,'Як це працює всередині','left:0;width:1920px;top:620px;text-align:center;font-size:54px;font-weight:600;color:#5F6875')],
+[3.6,11,head('Три частини — один сервер')+`<div class="body">${svg(line(1.3,'M470 230 L690 330')+line(1.3,'M470 610 L690 500')+line(2.3,'M1170 415 L1370 415'))}
+ ${node(.3,70,130,400,190,'g','Android-додаток','Комірник сканує<br>товар і працює офлайн')}${node(.7,70,510,400,190,'b','Веб-адмінка','Керівник бачить залишки,<br>документи й людей')}${node(1.5,690,290,480,250,'y','Сервер · REST API','Перевіряє права<br>Проводить документи<br>Знаходить конфлікти')}${node(2.6,1370,320,400,190,'g','База даних','PostgreSQL 16<br>19 таблиць проєкту')}
+ ${a(1.9,'HTTPS · JSON · JWT','left:730px;top:575px;width:400px;text-align:center','k')}</div>`],
+[11,20.5,head('Технології')+`<div class="body m">${[['Android','React Native 0.88','Expo SDK 58','TypeScript','SQLite на пристрої'],['Веб-адмінка','React 18','Vite','JavaScript','власні компоненти'],['Сервер','Python · Django 5.2','Django REST Framework','JWT-авторизація','Swagger'],['Дані й запуск','PostgreSQL 16','Docker','GitHub Actions','Caddy · HTTPS']].map((c,i)=>a(.3+i*.55,`<span class="chip ${i==3?'y':''}" style="font-size:27px;padding:9px 18px">${c[0]}</span>${c.slice(1).map((x,j)=>`<div data-d="${.7+i*.55+j*.18}" data-k="up" style="font-size:${j?28:32}px;font-weight:${j?600:800};margin-top:${j?40:48}px;color:${j?'#3b4641':'#111'}">${x}</div>`).join('')}`,`left:${40+i*446}px;top:120px;width:420px;height:560px`,'card')).join('')}</div>`],
+[20.5,31.5,head('База даних. Зв’язки таблиць')+`<div class="body">${svg([['M190 158V250',1],['M340 299H400',1.1],['M40 109H20V489H40',1.2],['M550 250V158',1.3],['M700 299H790',1.5],['M940 440V348',1.7],['M940 250V158',1.8],['M1090 489H1140V320H1190',2],['M1340 158V250',2.2],['M1340 440V348',2.3],['M1490 299H1515V109H1540',2.4],['M1490 489H1540',2.5],['M700 679H790',2.7]].map(([p,d])=>line(d,p,{a:0,w:2.5,c:'#9AA6A0'})).join(''))}${tb()}</div>`],
+[31.5,41,head('База даних. Журнал рухів товару')+`<div class="body">${a(.2,`<pre style="font:500 25px/38px JB;color:#DCE6E1" data-type=".4" data-cps="55">${hl('select product, delta, balance_after, created_at\n  from stock_movements order by id desc;','py').replace(/\b(select|order by|desc)\b/g,'<i class="kw" style="font-style:normal">$1</i>')}</pre>`,'left:60px;top:50px;width:1718px;height:124px;background:#1B211F;border-radius:16px;padding:22px 28px')}
+ ${a(2.2,`<table><tr><th>Товар</th><th>Зміна</th><th>Залишок після</th><th>Коли</th></tr>${MOV.map((r,i)=>`<tr data-d="${2.5+i*.35}" data-k="up"><td>${r[0]}</td><td style="color:var(--g)">${r[1]}</td><td>${r[2]}</td><td style="color:#5F6875">${r[3]}</td></tr>`).join('')}</table>`,'left:60px;top:205px;width:1140px')}
+ ${a(4.6,`<span class="chip y">Лише додавання</span><div class="t" style="margin-top:20px;line-height:44px">Запис не можна змінити чи видалити</div><div class="k" style="margin-top:14px;line-height:33px">Скасування документа додає зворотний рух, тож історія завжди повна</div>`,'left:1250px;top:225px;width:528px;height:400px','card o')}</div>`],
+[41,49.5,head('Сервер. Кожен шар має одну роботу')+`<div class="body">${svg(LAYERS.slice(0,-1).map((_,i)=>line(1.1+i*.6,`M330 ${148+i*146}V${182+i*146}`)).join(''))}${LAYERS.map((l,i)=>a(.3+i*.6,`<span style="font:700 32px JB;display:inline-block;width:370px;color:${i==2?'#fff':'#187B5A'}">${l[0]}</span><span style="font-size:30px;font-weight:600">${l[1]}</span>`,`left:60px;top:${36+i*146}px;width:1040px;height:108px;border-radius:18px;padding:32px 34px;background:${i==2?'#187B5A':'#F2F8F4'};color:${i==2?'#fff':'#111'};border:2px solid ${i==2?'#187B5A':'#CFE8D8'}`)).join('')}
+ ${a(3.4,`<div class="k">Модулі сервера</div>${[['accounts','користувачі й ролі'],['catalog','товари й штрихкоди'],['inventory','документи й залишки'],['sync','обмін з телефонами'],['core','спільне']].map((m,i)=>`<div data-d="${3.7+i*.3}" data-k="up" style="display:flex;align-items:center;gap:18px;margin-top:54px;font-size:27px;font-weight:600"><span class="chip" style="font-family:JB;width:180px">${m[0]}</span>${m[1]}</div>`).join('')}`,'left:1180px;top:36px;width:598px;height:692px','card o')}</div>`],
+[49.5,64,head('Сервер. Проведення документа')+`<div class="body m">${ide('server/inventory/services.py',POST,'py',{x:50,y:34,w:1130,h:735,cps:88,fs:21.5})}
+ ${[[2.4,'Усе або нічого','Якщо щось піде не так, база повернеться до початкового стану',''],[5.4,'Без гонок','Рядок залишку блокується, доки документ проводиться','b'],[8.4,'Один вхід','Веб і телефон викликають ту саму функцію','y']].map((c,i)=>a(c[0],`<span class="chip ${c[3]}">${c[1]}</span><div style="font-size:27px;font-weight:600;line-height:37px;margin-top:16px">${c[2]}</div>`,`left:1230px;top:${34+i*250}px;width:558px;height:${i<2?222:235}px`,'card')).join('')}</div>`],
+[64,71.5,head('Сервер. Документація API')+`<div class="body m"><div class="shot" data-d="0" data-k="up" style="left:50px;top:34px;width:1190px;height:735px"><img src="assets/swagger.png" style="width:1190px;position:absolute" data-scroll="1.4,6.8,0,1500"></div>
+ ${a(.8,`<div style="font-size:112px;font-weight:800;color:var(--g);line-height:120px" data-count="92" data-cd=".8">0</div><div class="t" style="line-height:42px">операції API</div><div class="k" style="margin-top:14px;line-height:33px">Опис будується з коду автоматично</div>`,'left:1290px;top:34px;width:498px;height:340px','card')}${a(2.6,`<span class="chip b">Swagger</span><div style="font-size:28px;font-weight:600;line-height:39px;margin-top:18px">Будь-який запит можна виконати прямо в браузері, без додатка</div>`,'left:1290px;top:410px;width:498px;height:270px','card')}</div>`],
+[71.5,92.5,head('Android-додаток. Код і емулятор')+`<div class="body m">${ide('useAddProduct.ts — mobile',ADD,'ts',{x:40,y:34,w:1310,h:735,cps:52,tree:TREE,fs:21})}${phone('off',1430,24,755)}</div>`],
+[92.5,110.5,head('Android-додаток. Робота без мережі')+`<div class="body m">${phone('on',60,24,755)}
+ ${node(.4,510,60,370,170,'y','Черга на телефоні','таблиця outbox<br>у SQLite')}${node(1,960,60,370,170,'b','Сервер','приймає пакет<br>і перевіряє версію')}${node(1.6,1410,60,370,170,'g','PostgreSQL','документ і рухи<br>збережено')}
+ ${svg(line(6.6,'M880 145H955',{c:'#187B5A',w:5})+line(7.4,'M1330 145H1405',{c:'#187B5A',w:5}))}
+ ${ide('SyncService.ts',SYNC,'ts',{x:510,y:275,w:800,h:300,cps:60,from:2.2,fs:19.5,d:1.8})}
+ ${a(8.6,`<span class="chip">Без дублів</span><div style="font-size:26px;font-weight:600;line-height:36px;margin-top:16px">Кожен пакет має власний номер, тож повторна відправка не створить другий документ</div>`,'left:1350px;top:275px;width:430px;height:300px','card')}
+ ${a(11.6,`<span class="chip r" style="font-size:24px">Дані розійшлися?</span><span style="font-size:27px;font-weight:600;margin-left:22px">Сервер нічого не перезаписує сам: версію обирає людина</span>`,'left:510px;top:612px;width:1270px;height:104px;padding:29px 30px','card')}</div>`],
+[110.5,125,head('Веб-адмінка. React і той самий API')+`<div class="body m"><div class="shot" data-d="0" data-k="up" style="left:560px;top:34px;width:1228px;height:735px"><img src="assets/web-dashboard.png" style="width:1228px;position:absolute"><img data-d="6" data-k="fade" src="assets/web-documents.png" style="width:1228px;position:absolute"><img data-d="8.6" data-k="fade" src="assets/web-conflict.png" style="width:1228px;position:absolute"></div>
+ ${a(.5,`<div class="k">Структура за функціями</div><pre style="font:500 23px/37px JB;margin-top:14px;color:#23302b">web/src\n├─ <b style="color:#187B5A">app</b>       каркас, стан\n├─ <b style="color:#187B5A">features</b>\n│  ├─ dashboard\n│  ├─ catalog\n│  ├─ documents\n│  ├─ users\n│  ├─ warehouses\n│  └─ reports\n└─ <b style="color:#187B5A">shared</b>    API, UI</pre>`,'left:50px;top:34px;width:470px;height:505px','card')}${a(3,`<span class="chip y">Кожні 5 с</span><div style="font-size:26px;font-weight:600;line-height:36px;margin-top:14px">дашборд сам оновлює дані з телефонів</div>`,'left:50px;top:570px;width:470px;height:199px','card')}</div>`],
+[125,133,head('Ролі та безпека')+`<div class="body">${a(.3,`<table style="font-size:29px"><tr><th>Дія</th><th>Комірник</th><th>Менеджер</th><th>Адміністратор</th></tr>${[['Сканувати, створювати документи',1,1,1],['Проводити документи',0,1,1],['Бачити всі склади',0,0,1],['Керувати користувачами',0,0,1]].map((r,i)=>`<tr data-d="${.7+i*.45}" data-k="up"><td style="padding:38px 16px">${r[0]}</td>${r.slice(1).map(v=>`<td>${v?'<span class="chip" style="font-size:25px">Так</span>':'<span style="color:#B7C0BB">—</span>'}</td>`).join('')}</tr>`).join('')}</table>`,'left:60px;top:44px;width:1140px')}
+ ${a(2.8,`<span class="chip b">JWT</span><div style="font-size:28px;font-weight:600;line-height:39px;margin-top:18px">Токен доступу живе недовго й оновлюється автоматично</div>`,'left:1260px;top:44px;width:518px;height:285px','card o')}${a(4,`<span class="chip r">403</span><div style="font-size:28px;font-weight:600;line-height:39px;margin-top:18px">Право перевіряє сервер, а не лише кнопка на екрані</div>`,'left:1260px;top:361px;width:518px;height:285px','card o')}</div>`],
+[133,142.5,head('Тести й запуск')+`<div class="body">${count(.2,189,60,'тестів сервера','pytest')}${count(.6,118,659,'тестів додатка','Jest')}${count(1,18,1258,'тестів адмінки','node:test')}
+ ${svg(line(3.4,'M400 490H474')+line(4.1,'M864 490H938')+line(4.8,'M1328 490H1402'))}${node(3,60,420,340,140,'b','Pull request','новий код')}${node(3.6,480,420,384,140,'y','GitHub Actions','сервер і додаток')}${node(4.3,944,420,384,140,'g','Docker','один образ сервера')}${node(5,1408,420,370,140,'g','Готово до запуску','Caddy · HTTPS')}
+ ${a(5.8,'<span class="chip" style="font-size:27px;padding:10px 20px">docker compose -f docker-compose.prod.yml up -d</span>','left:0;width:1838px;top:625px;text-align:center;font-family:JB')}</div>`],
+[142.5,150,`<div class="head" style="justify-content:center"><div class="brand" style="font-size:52px">${LOGO.replace('>',' style="height:56px">')}WareGo</div></div><div class="body m">${a(.2,'Складський облік, який працює','left:0;width:1838px;top:56px;text-align:center;font-size:76px;font-weight:600')}${a(.6,'без інтернету','left:0;width:1838px;top:148px;text-align:center;font-size:130px;font-weight:700;color:var(--g);line-height:150px')}
+ <img class="abs" data-d=".4" data-k="up" src="assets/mascot.png" style="left:14px;top:372px;height:500px">
+ ${a(1.1,'<img src="assets/on/0430.jpg" style="width:100%;display:block">','left:600px;top:385px;width:205px;border-radius:14px;overflow:hidden')}${a(1.5,'<img src="assets/web-dashboard.png" style="width:100%;display:block">','left:845px;top:350px;width:650px;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px #0b4d3626')}
+ ${a(1.9,`<pre style="font:500 13px/20px JB;color:#DCE6E1">${hl(POST.split('\n').slice(0,17).map(l=>l.slice(0,36)).join('\n'),'py')}</pre>`,'left:1535px;top:350px;width:270px;height:440px;background:#1B211F;border-radius:14px;padding:16px;overflow:hidden')}</div>`],
+];
+const CAPS=[[4.2,7.3,'Телефон і адмінка працюють\nчерез один сервер.'],[7.6,10.7,'Сервер вирішує, дані зберігає\nPostgreSQL.'],[11.6,15.6,'Додаток — React Native,\nадмінка — React.'],[16,20.2,'Сервер — Django,\nзапуск — у Docker.'],[21.2,25.6,'У базі дев’ятнадцять таблиць:\nлюди, товари, документи.'],[26,31.2,'Документ пов’язує склад,\nтовар і людину.'],[32,36.2,'Залишок змінює лише\nпроведений документ.'],[36.6,40.7,'Кожен рух записано назавжди.'],[41.6,45.2,'Сервер поділено на шари.'],[45.6,49.2,'Правила — окремо,\nзапити до бази — окремо.'],[50.2,54.6,'Так документ проводиться.'],[55,59.2,'Залишок блокується,\nщоб двоє не змінили його разом.'],[59.6,63.7,'Або проходить усе,\nабо не змінюється нічого.'],[64.6,71.2,'Увесь API описано\nй перевіряється в браузері.'],[72.2,76.8,'Код додатка поділено\nза функціями.'],[77.2,82.2,'Знайшли товар за штрихкодом —\nдодали в документ.'],[82.6,87,'Кількість змінюється\nодним дотиком.'],[87.4,92.2,'Сервера немає, але документ\nпроведено на телефоні.'],[93.2,98,'Він чекає в черзі\nна пристрої.'],[98.4,103.4,'З’явився зв’язок —\nчерга відправилась сама.'],[103.8,110.2,'Дублів немає, конфлікт\nвирішує людина.'],[111.2,116.2,'Адмінка побудована\nза тим самим принципом.'],[116.6,119,'Документи видно одразу.'],[119.4,124.7,'Конфлікт: порівняли,\nобрали, застосували.'],[125.7,129.2,'Три ролі — різні права.'],[129.6,132.7,'Доступ перевіряє сервер.'],[133.7,137.4,'Триста двадцять п’ять тестів.'],[137.8,142.2,'Перевірка коду — автоматична,\nзапуск — однією командою.'],[143.4,149.6,'WareGo працює, навіть\nколи мережі немає.']];
+// clip time maps: scene-local seconds → seconds in the recording
+const CLIPS={off:{at:71.5,n:460,map:[[0,0],[5,.2],[6,1.9],[7,3.2],[8,5],[9,6.2],[10,6.6],[10,8.8],[11,9.1],[11,10.2],[12.2,10.5],[13.6,11.4],[15,12.4],[16,13.7],[17,14.4],[21,14.6]]},on:{at:92.5,n:448,map:[[0,3.4],[5.6,5.4],[6.6,6.4],[7.6,7.2],[10.6,8],[11.4,11.6],[12.2,13.2],[18,14.6]]}};
+const lerp=(m,t)=>{for(let i=1;i<m.length;i++)if(t<=m[i][0]){const[p,q]=[m[i-1],m[i]];return p[1]+(q[1]-p[1])*(t-p[0])/(q[0]-p[0])}return m.at(-1)[1]};
+const E=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3);
+const stage=document.getElementById('stage'),cap=document.getElementById('cap');
+S.forEach(([s,e,h])=>{const d=document.createElement('div');d.className='scene';d.innerHTML=h;stage.append(d)});
+const scenes=[...stage.children].map((el,i)=>({el,s:S[i][0],e:S[i][1],an:[...el.querySelectorAll('[data-d]')],ty:[...el.querySelectorAll('[data-type]')].map(p=>{ // wrap every character for typing
+  const w=document.createTreeWalker(p,4),ns=[];while(w.nextNode())ns.push(w.currentNode);const cs=[];ns.forEach(n=>{const f=document.createDocumentFragment();for(const c of n.data){const s=document.createElement('span');s.textContent=c;f.append(s);cs.push(s)}n.replaceWith(f)});return{p,cs}}),
+  cn:[...el.querySelectorAll('[data-count]')],sc:[...el.querySelectorAll('[data-scroll]')],cl:[...el.querySelectorAll('[data-clip]')]}));
+document.querySelectorAll('path[data-k=draw]').forEach(p=>{p._l=p.getTotalLength()});
+window.DUR=150;
+window.render=async t=>{
+  const waits=[];
+  for(const c of scenes){const on=t>=c.s&&t<c.e+.4;c.el.style.display=on?'block':'none';if(!on)continue;const l=t-c.s;
+    c.el.style.opacity=c.s===0?1:Math.min(1,l/.4);
+    for(const n of c.an){const p=E((l-n.dataset.d)/.6),k=n.dataset.k;if(k==='draw'){n.style.strokeDasharray=n._l;n.style.strokeDashoffset=n._l*(1-p);n.style.opacity=p>0.02?1:0}else{n.style.opacity=p;if(k==='up'&&n.tagName!=='TR')n.style.transform=`translateY(${(1-p)*26}px)`}}
+    for(const{p,cs}of c.ty){const n=Math.floor((l-p.dataset.type)*p.dataset.cps);cs.forEach((s,i)=>{s.style.visibility=i<n?'visible':'hidden';s.style.boxShadow=i===Math.min(n,cs.length)-1&&(n<cs.length||Math.floor(l*2)%2)?'3px 0 0 #EECA1E':'none'})}
+    for(const n of c.cn)n.textContent=Math.round(n.dataset.count*E((l-n.dataset.cd)/1.6));
+    for(const n of c.sc){const[a,b,y0,y1]=n.dataset.scroll.split(',').map(Number),x=Math.min(1,Math.max(0,(l-a)/(b-a))),q=x*x*(3-2*x);n.style.top=-(y0+(y1-y0)*q)+'px'}
+    for(const n of c.cl){const m=CLIPS[n.dataset.clip],f=Math.max(1,Math.min(m.n,Math.round(lerp(m.map,t-m.at)*30)+1)),u=`assets/${n.dataset.clip}/${String(f).padStart(4,'0')}.jpg`;if(n.getAttribute('src')!==u){n.src=u;waits.push(n.decode().catch(()=>{}))}}}
+  const q=CAPS.find(c=>t>=c[0]&&t<c[1]);cap.style.display=q?'block':'none';if(q){cap.textContent=q[2];const p=Math.min(E((t-q[0])/.25),(q[1]-t)/.15);cap.style.opacity=Math.min(1,p)}
+  await Promise.all(waits);
+};
+window.ready=Promise.all([document.fonts.load('700 40px Manrope'),document.fonts.load('500 22px JB'),...[...document.images].filter(i=>i.getAttribute('src')).map(i=>i.decode().catch(e=>console.error(i.src)))]).then(()=>1);
+if(new URLSearchParams(location.search).has('play')){ready.then(()=>{const z=performance.now()-1000*(+new URLSearchParams(location.search).get('play')||0);(function f(){render(((performance.now()-z)/1000)%DUR).then(()=>requestAnimationFrame(f))})()})}
+</script></body></html>

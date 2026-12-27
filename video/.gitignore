@@ -1,0 +1,5 @@
+frames/
+stills/
+# cut from raw/*.mp4 by render.mjs
+assets/off/
+assets/on/
